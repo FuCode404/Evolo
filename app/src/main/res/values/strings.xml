@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Evolo</string>
+    <string name="tab_today">今天</string>
+    <string name="tab_plan">计划</string>
+    <string name="tab_reward">奖励</string>
+    <string name="tab_stats">统计</string>
+    <string name="tab_settings">设置</string>
+</resources>
