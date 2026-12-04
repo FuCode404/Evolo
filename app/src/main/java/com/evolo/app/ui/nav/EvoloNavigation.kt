@@ -147,7 +147,7 @@ private fun EvoloBottomBar(
 
         Box(
             modifier = Modifier
-                .offset(x = indicatorX, y = 4.dp)
+                .offset(x = indicatorX, y = 16.dp)
                 .size(width = 56.dp, height = 32.dp)
                 .background(EvoloTheme.colors.ink, CircleShape),
         )
