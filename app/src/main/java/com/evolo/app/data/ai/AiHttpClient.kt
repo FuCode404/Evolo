@@ -93,7 +93,7 @@ class AiHttpClient @Inject constructor() : AiClient {
             .post(body)
             .build()
 
-        try {
+        return try {
             http.newCall(request).execute().use { response ->
                 if (response.code == 401 || response.code == 403) {
                     throw AiClientException(AiFailure.AUTHENTICATION)

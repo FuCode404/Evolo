@@ -32,8 +32,8 @@ object InterviewResponseParser {
                 PlanValidator.validate(
                     ProposedPlan(
                         summary = root.requiredString("summary"),
-                        tasks = root.requiredArray("tasks").map(JsonElement::toTask),
-                        rewards = root.requiredArray("rewards").map(JsonElement::toReward),
+                        tasks = root.requiredArray("tasks").map { it.toTask() },
+                        rewards = root.requiredArray("rewards").map { it.toReward() },
                     ),
                 ),
             )

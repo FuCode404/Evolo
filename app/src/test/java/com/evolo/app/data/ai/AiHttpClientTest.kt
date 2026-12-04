@@ -5,6 +5,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import com.evolo.app.domain.ai.InterviewResponseParser
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
@@ -26,7 +27,7 @@ class AiHttpClientTest {
 
     @After
     fun stopServer() {
-        server.shutdown()
+        server.close()
     }
 
     @Test
@@ -38,9 +39,9 @@ class AiHttpClientTest {
         val request = server.takeRequest()
 
         assertEquals(content, result)
-        assertEquals("Bearer test-secret", request.getHeader("Authorization"))
+        assertEquals("Bearer test-secret", request.headers["Authorization"])
         assertEquals("POST", request.method)
-        val requestBody = request.body.readUtf8()
+        val requestBody = requireNotNull(request.body).utf8()
         assertTrue(requestBody.contains("\"model\":\"deepseek-chat\""))
         assertTrue(requestBody.contains("\"response_format\":{\"type\":\"json_object\"}"))
     }
@@ -58,7 +59,7 @@ class AiHttpClientTest {
         assertEquals(valid, result)
         assertEquals(2, server.requestCount)
         server.takeRequest()
-        assertTrue(server.takeRequest().body.readUtf8().contains("只输出一个完整 JSON 对象"))
+        assertTrue(requireNotNull(server.takeRequest().body).utf8().contains("只输出一个完整 JSON 对象"))
     }
 
     @Test
