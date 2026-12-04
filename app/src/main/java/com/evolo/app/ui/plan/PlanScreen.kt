@@ -53,6 +53,8 @@ import com.evolo.app.data.db.ScheduleType
 import com.evolo.app.data.db.TaskEntity
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
+import com.evolo.app.ui.theme.pressScale
+import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import java.time.LocalTime
 
 private val weekdayLabels = listOf(
@@ -93,13 +95,21 @@ fun PlanScreen(
         ) {
             Text(stringResource(R.string.tab_plan), style = MaterialTheme.typography.titleLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val aiInteraction = rememberPressScaleInteractionSource()
                 OutlinedButton(
                     onClick = onStartInterview,
+                    modifier = Modifier.pressScale(aiInteraction),
+                    interactionSource = aiInteraction,
                     shape = EvoloCorner.Control,
                     border = BorderStroke(1.dp, EvoloTheme.colors.line),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = EvoloTheme.colors.ink),
                 ) { Text(stringResource(R.string.ai_plan)) }
-                IconButton(onClick = { editingTask = null; showTaskDialog = true }) {
+                val addInteraction = rememberPressScaleInteractionSource()
+                IconButton(
+                    onClick = { editingTask = null; showTaskDialog = true },
+                    modifier = Modifier.pressScale(addInteraction),
+                    interactionSource = addInteraction,
+                ) {
                     Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.task_add))
                 }
             }
@@ -111,6 +121,7 @@ fun PlanScreen(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(state.tasks, key = TaskEntity::id) { task ->
+                    Box(Modifier.animateItem()) {
                     TaskPlanCard(
                         task = task,
                         onEdit = { editingTask = task; showTaskDialog = true },
@@ -118,6 +129,7 @@ fun PlanScreen(
                         onMoveUp = { viewModel.move(task.id, -1) },
                         onMoveDown = { viewModel.move(task.id, 1) },
                     )
+                    }
                 }
             }
         }
@@ -178,18 +190,22 @@ private fun TaskPlanCard(
                     val details = listOfNotNull(schedule, minuteText, pointsText).joinToString(" · ")
                     Text(details, style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
                 }
-                IconButton(onClick = onEdit) {
+                val editInteraction = rememberPressScaleInteractionSource()
+                IconButton(onClick = onEdit, modifier = Modifier.pressScale(editInteraction), interactionSource = editInteraction) {
                     Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.task_edit))
                 }
             }
             Row(modifier = Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onMoveUp) {
+                val moveUpInteraction = rememberPressScaleInteractionSource()
+                IconButton(onClick = onMoveUp, modifier = Modifier.pressScale(moveUpInteraction), interactionSource = moveUpInteraction) {
                     Icon(Icons.Filled.ArrowUpward, contentDescription = stringResource(R.string.move_up))
                 }
-                IconButton(onClick = onMoveDown) {
+                val moveDownInteraction = rememberPressScaleInteractionSource()
+                IconButton(onClick = onMoveDown, modifier = Modifier.pressScale(moveDownInteraction), interactionSource = moveDownInteraction) {
                     Icon(Icons.Filled.ArrowDownward, contentDescription = stringResource(R.string.move_down))
                 }
-                TextButton(onClick = onArchive) {
+                val archiveInteraction = rememberPressScaleInteractionSource()
+                TextButton(onClick = onArchive, modifier = Modifier.pressScale(archiveInteraction), interactionSource = archiveInteraction) {
                     Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
                     Text(stringResource(R.string.archive))
                 }
@@ -222,10 +238,12 @@ private fun TaskEditorDialog(
                 OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.task_title)) }, singleLine = true)
                 OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.task_note)) }, minLines = 2)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = schedule == ScheduleType.DAILY, onClick = { schedule = ScheduleType.DAILY })
+                    val dailyInteraction = rememberPressScaleInteractionSource()
+                    RadioButton(selected = schedule == ScheduleType.DAILY, onClick = { schedule = ScheduleType.DAILY }, modifier = Modifier.pressScale(dailyInteraction), interactionSource = dailyInteraction)
                     Text(stringResource(R.string.schedule_daily))
                     Spacer(Modifier.width(8.dp))
-                    RadioButton(selected = schedule == ScheduleType.WEEKDAYS, onClick = { schedule = ScheduleType.WEEKDAYS })
+                    val weekdaysInteraction = rememberPressScaleInteractionSource()
+                    RadioButton(selected = schedule == ScheduleType.WEEKDAYS, onClick = { schedule = ScheduleType.WEEKDAYS }, modifier = Modifier.pressScale(weekdaysInteraction), interactionSource = weekdaysInteraction)
                     Text(stringResource(R.string.schedule_weekly))
                 }
                 if (schedule == ScheduleType.WEEKDAYS) {
@@ -234,6 +252,7 @@ private fun TaskEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         weekdayLabels.forEachIndexed { day, label ->
+                            val interactionSource = rememberPressScaleInteractionSource()
                             FilterChip(
                                 selected = day in weekdays,
                                 onClick = {
@@ -241,6 +260,8 @@ private fun TaskEditorDialog(
                                         if (!add(day)) remove(day)
                                     }
                                 },
+                                modifier = Modifier.pressScale(interactionSource),
+                                interactionSource = interactionSource,
                                 label = { Text(stringResource(label)) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = EvoloTheme.colors.surface,
@@ -278,6 +299,7 @@ private fun TaskEditorDialog(
             }
         },
         confirmButton = {
+            val saveInteraction = rememberPressScaleInteractionSource()
             TextButton(
                 onClick = {
                     val normalizedReminder = reminder.trim().takeIf(String::isNotEmpty)?.let {
@@ -285,10 +307,13 @@ private fun TaskEditorDialog(
                     }.orEmpty()
                     onSave(title, note, schedule, weekdays, minutes.toIntOrNull(), points.toIntOrNull() ?: 10, normalizedReminder)
                 },
+                modifier = Modifier.pressScale(saveInteraction),
+                interactionSource = saveInteraction,
             ) { Text(stringResource(R.string.save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            val cancelInteraction = rememberPressScaleInteractionSource()
+            TextButton(onClick = onDismiss, modifier = Modifier.pressScale(cancelInteraction), interactionSource = cancelInteraction) { Text(stringResource(R.string.cancel)) }
         },
         containerColor = EvoloTheme.colors.surface,
     )

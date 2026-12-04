@@ -77,7 +77,7 @@ class InterviewViewModel @Inject constructor(
     private val adoptAiPlan: AdoptAiPlanUseCase,
     private val taskRepository: com.evolo.app.data.repo.TaskRepository,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(InterviewUiState(isLoading = true))
+    private val _state = MutableStateFlow(InterviewUiState())
     val state: StateFlow<InterviewUiState> = _state
     private val conversation = mutableListOf(AiChatMessage("user", Prompts.START))
     private var nextMessageId = 0

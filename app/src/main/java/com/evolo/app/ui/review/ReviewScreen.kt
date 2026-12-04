@@ -38,6 +38,8 @@ import com.evolo.app.data.db.ReviewStatus
 import com.evolo.app.data.db.ReviewWithAdjustments
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
+import com.evolo.app.ui.theme.pressScale
+import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import java.time.LocalDate
 
 @Composable
@@ -49,7 +51,12 @@ fun ReviewScreen(
     val state by viewModel.state.collectAsState()
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
+            val interactionSource = rememberPressScaleInteractionSource()
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.pressScale(interactionSource),
+                interactionSource = interactionSource,
+            ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
             }
             Text(stringResource(R.string.review_title), style = MaterialTheme.typography.titleLarge)
@@ -67,9 +74,19 @@ fun ReviewScreen(
                 Text(stringResource(state.errorMessage!!), color = EvoloTheme.colors.inkSecondary)
                 Row {
                     if (state.errorMessage == R.string.ai_config_required) {
-                        TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.ai_open_settings)) }
+                        val interactionSource = rememberPressScaleInteractionSource()
+                        TextButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.pressScale(interactionSource),
+                            interactionSource = interactionSource,
+                        ) { Text(stringResource(R.string.ai_open_settings)) }
                     }
-                    TextButton(onClick = viewModel::retry) { Text(stringResource(R.string.ai_retry)) }
+                    val interactionSource = rememberPressScaleInteractionSource()
+                    TextButton(
+                        onClick = viewModel::retry,
+                        modifier = Modifier.pressScale(interactionSource),
+                        interactionSource = interactionSource,
+                    ) { Text(stringResource(R.string.ai_retry)) }
                 }
             }
         }
@@ -97,6 +114,7 @@ private fun ColumnScope.ReviewContent(state: ReviewUiState, viewModel: ReviewVie
         if (review.adjustments.isNotEmpty()) {
             item { Text(stringResource(R.string.review_suggestions), style = MaterialTheme.typography.titleMedium) }
             items(review.adjustments, key = { it.id }) { adjustment ->
+                val interactionSource = rememberPressScaleInteractionSource()
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = EvoloCorner.Card,
@@ -111,6 +129,8 @@ private fun ColumnScope.ReviewContent(state: ReviewUiState, viewModel: ReviewVie
                             checked = adjustment.applied || adjustment.selected,
                             enabled = !finished && !adjustment.applied,
                             onCheckedChange = { viewModel.setSelected(adjustment.id, it) },
+                            modifier = Modifier.pressScale(interactionSource),
+                            interactionSource = interactionSource,
                             colors = CheckboxDefaults.colors(
                                 checkedColor = EvoloTheme.colors.ink,
                                 uncheckedColor = EvoloTheme.colors.inkSecondary,
@@ -133,10 +153,12 @@ private fun ColumnScope.ReviewContent(state: ReviewUiState, viewModel: ReviewVie
         item { Text(review.review.encouragement, color = EvoloTheme.colors.inkSecondary) }
         state.errorMessage?.let { error -> item { Text(stringResource(error), color = EvoloTheme.colors.inkSecondary) } }
     }
+    val interactionSource = rememberPressScaleInteractionSource()
     Button(
         onClick = viewModel::applySelected,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).pressScale(interactionSource),
+        interactionSource = interactionSource,
         enabled = !finished && !state.isApplying && review.adjustments.any { it.selected && !it.applied },
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         shape = EvoloCorner.Control,
         colors = ButtonDefaults.buttonColors(
             containerColor = EvoloTheme.colors.ink,

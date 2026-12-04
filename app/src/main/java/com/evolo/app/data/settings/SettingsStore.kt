@@ -27,6 +27,8 @@ data class UserSettings(
     val lowValleyShownTaskId: Long? = null,
     val lowValleyShownSecondMissDay: Long? = null,
     val weeklyBackupReminderEnabled: Boolean = false,
+    val darkTheme: Boolean = true,
+    val hapticsEnabled: Boolean = true,
 )
 
 @Singleton
@@ -43,6 +45,8 @@ class SettingsStore @Inject constructor(
         val lowValleyShownTaskId = longPreferencesKey("low_valley_shown_task_id")
         val lowValleyShownSecondMissDay = longPreferencesKey("low_valley_shown_second_miss_day")
         val weeklyBackupReminderEnabled = booleanPreferencesKey("weekly_backup_reminder_enabled")
+        val darkTheme = booleanPreferencesKey("dark_theme")
+        val hapticsEnabled = booleanPreferencesKey("haptics_enabled")
     }
 
     val settings: Flow<UserSettings> = context.evoloSettingsDataStore.data.map { preferences ->
@@ -62,6 +66,8 @@ class SettingsStore @Inject constructor(
             lowValleyShownTaskId = preferences[Keys.lowValleyShownTaskId],
             lowValleyShownSecondMissDay = preferences[Keys.lowValleyShownSecondMissDay],
             weeklyBackupReminderEnabled = preferences[Keys.weeklyBackupReminderEnabled] ?: false,
+            darkTheme = preferences[Keys.darkTheme] ?: true,
+            hapticsEnabled = preferences[Keys.hapticsEnabled] ?: true,
         )
     }
 
@@ -107,5 +113,13 @@ class SettingsStore @Inject constructor(
 
     suspend fun setWeeklyBackupReminderEnabled(enabled: Boolean) {
         context.evoloSettingsDataStore.edit { it[Keys.weeklyBackupReminderEnabled] = enabled }
+    }
+
+    suspend fun setDarkTheme(enabled: Boolean) {
+        context.evoloSettingsDataStore.edit { it[Keys.darkTheme] = enabled }
+    }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) {
+        context.evoloSettingsDataStore.edit { it[Keys.hapticsEnabled] = enabled }
     }
 }

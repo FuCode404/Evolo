@@ -46,9 +46,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.evolo.app.R
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
+import com.evolo.app.ui.theme.pressScale
+import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    onOpenBatteryGuide: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsState()
     val message by viewModel.message.collectAsState()
@@ -61,7 +66,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     var aiBaseUrl by remember { mutableStateOf("") }
     var aiModel by remember { mutableStateOf("") }
     var aiApiKey by remember { mutableStateOf("") }
-    var showBatteryGuide by remember { mutableStateOf(false) }
     var importUri by remember { mutableStateOf<Uri?>(null) }
 
     val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -109,8 +113,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.backup_weekly_reminder))
+                    val reminderInteraction = rememberPressScaleInteractionSource()
                     OutlinedButton(
                         onClick = { viewModel.setWeeklyBackupReminder(!settings.weeklyBackupReminderEnabled) },
+                        modifier = Modifier.pressScale(reminderInteraction),
+                        interactionSource = reminderInteraction,
                         shape = EvoloCorner.Control,
                         border = BorderStroke(1.dp, EvoloTheme.colors.line),
                     ) {
@@ -118,16 +125,58 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val exportInteraction = rememberPressScaleInteractionSource()
                     OutlinedButton(
                         onClick = { exportBackup.launch("evolo-backup.json") },
+                        modifier = Modifier.pressScale(exportInteraction),
+                        interactionSource = exportInteraction,
                         shape = EvoloCorner.Control,
                         border = BorderStroke(1.dp, EvoloTheme.colors.line),
                     ) { Text(stringResource(R.string.backup_export)) }
+                    val importInteraction = rememberPressScaleInteractionSource()
                     OutlinedButton(
                         onClick = { importBackup.launch(arrayOf("application/json", "text/json")) },
+                        modifier = Modifier.pressScale(importInteraction),
+                        interactionSource = importInteraction,
                         shape = EvoloCorner.Control,
                         border = BorderStroke(1.dp, EvoloTheme.colors.line),
                     ) { Text(stringResource(R.string.backup_import)) }
+                }
+            }
+        }
+        item {
+            SettingsGroup {
+                Text(stringResource(R.string.appearance_title), style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.theme_mode))
+                    val themeInteraction = rememberPressScaleInteractionSource()
+                    OutlinedButton(
+                        onClick = { viewModel.setDarkTheme(!settings.darkTheme) },
+                        modifier = Modifier.pressScale(themeInteraction),
+                        interactionSource = themeInteraction,
+                        shape = EvoloCorner.Control,
+                        border = BorderStroke(1.dp, EvoloTheme.colors.line),
+                    ) {
+                        Text(stringResource(if (settings.darkTheme) R.string.theme_dark else R.string.theme_light))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.haptic_feedback))
+                    val interaction = rememberPressScaleInteractionSource()
+                    OutlinedButton(
+                        onClick = { viewModel.setHapticsEnabled(!settings.hapticsEnabled) },
+                        modifier = Modifier.pressScale(interaction),
+                        interactionSource = interaction,
+                        shape = EvoloCorner.Control,
+                    ) { Text(stringResource(if (settings.hapticsEnabled) R.string.enabled else R.string.disabled)) }
                 }
             }
         }
@@ -154,13 +203,19 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     singleLine = true,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val saveInteraction = rememberPressScaleInteractionSource()
                     OutlinedButton(
                         onClick = { viewModel.saveAiConfig(aiBaseUrl, aiModel, aiApiKey) },
+                        modifier = Modifier.pressScale(saveInteraction),
+                        interactionSource = saveInteraction,
                         shape = EvoloCorner.Control,
                         border = BorderStroke(1.dp, EvoloTheme.colors.line),
                     ) { Text(stringResource(R.string.save)) }
+                    val testInteraction = rememberPressScaleInteractionSource()
                     OutlinedButton(
                         onClick = { viewModel.testAiConnection(aiBaseUrl, aiModel, aiApiKey) },
+                        modifier = Modifier.pressScale(testInteraction),
+                        interactionSource = testInteraction,
                         shape = EvoloCorner.Control,
                         border = BorderStroke(1.dp, EvoloTheme.colors.line),
                     ) { Text(stringResource(R.string.ai_test_connection)) }
@@ -201,6 +256,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     label = { Text(stringResource(R.string.daily_bonus_points)) },
                     singleLine = true,
                 )
+                val saveSettingsInteraction = rememberPressScaleInteractionSource()
                 OutlinedButton(
                     onClick = {
                         viewModel.save(
@@ -210,6 +266,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             listOf(reminder1, reminder2),
                         )
                     },
+                    modifier = Modifier.pressScale(saveSettingsInteraction),
+                    interactionSource = saveSettingsInteraction,
                     shape = EvoloCorner.Control,
                     border = BorderStroke(1.dp, EvoloTheme.colors.line),
                 ) { Text(stringResource(R.string.save)) }
@@ -217,6 +275,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         }
         item {
             SettingsGroup {
+                val notificationInteraction = rememberPressScaleInteractionSource()
                 OutlinedButton(
                     onClick = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -225,9 +284,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
                         }
                     },
+                    modifier = Modifier.pressScale(notificationInteraction),
+                    interactionSource = notificationInteraction,
                     shape = EvoloCorner.Control,
                     border = BorderStroke(1.dp, EvoloTheme.colors.line),
                 ) { Text(stringResource(R.string.enable_notifications)) }
+                val alarmInteraction = rememberPressScaleInteractionSource()
                 OutlinedButton(
                     onClick = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -237,9 +299,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             )
                         }
                     },
+                    modifier = Modifier.pressScale(alarmInteraction),
+                    interactionSource = alarmInteraction,
                     shape = EvoloCorner.Control,
                     border = BorderStroke(1.dp, EvoloTheme.colors.line),
                 ) { Text(stringResource(R.string.allow_exact_alarm)) }
+                val batteryInteraction = rememberPressScaleInteractionSource()
                 OutlinedButton(
                     onClick = {
                         try {
@@ -251,16 +316,24 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:${context.packageName}")))
                         }
                     },
+                    modifier = Modifier.pressScale(batteryInteraction),
+                    interactionSource = batteryInteraction,
                     shape = EvoloCorner.Control,
                     border = BorderStroke(1.dp, EvoloTheme.colors.line),
                 ) { Text(stringResource(R.string.ignore_battery_optimization)) }
+                val guideInteraction = rememberPressScaleInteractionSource()
                 OutlinedButton(
-                    onClick = { showBatteryGuide = true },
+                    onClick = onOpenBatteryGuide,
+                    modifier = Modifier.pressScale(guideInteraction),
+                    interactionSource = guideInteraction,
                     shape = EvoloCorner.Control,
                     border = BorderStroke(1.dp, EvoloTheme.colors.line),
                 ) { Text(stringResource(R.string.battery_guide_title)) }
+                val testReminderInteraction = rememberPressScaleInteractionSource()
                 OutlinedButton(
                     onClick = { viewModel.scheduleTestReminder() },
+                    modifier = Modifier.pressScale(testReminderInteraction),
+                    interactionSource = testReminderInteraction,
                     shape = EvoloCorner.Control,
                     border = BorderStroke(1.dp, EvoloTheme.colors.line),
                 ) { Text(stringResource(R.string.test_reminder)) }
@@ -277,29 +350,20 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
     )
     }
-    if (showBatteryGuide) {
-        AlertDialog(
-            onDismissRequest = { showBatteryGuide = false },
-            title = { Text(stringResource(R.string.battery_guide_title)) },
-            text = { Text(stringResource(R.string.battery_guide_path)) },
-            confirmButton = {
-                TextButton(onClick = { showBatteryGuide = false }) { Text(stringResource(R.string.save)) }
-            },
-            containerColor = EvoloTheme.colors.surface,
-        )
-    }
     importUri?.let { uri ->
         AlertDialog(
             onDismissRequest = { importUri = null },
             title = { Text(stringResource(R.string.backup_confirm_title)) },
             text = { Text(stringResource(R.string.backup_confirm_body)) },
             confirmButton = {
-                TextButton(onClick = { viewModel.importBackup(uri); importUri = null }) {
+                val confirmInteraction = rememberPressScaleInteractionSource()
+                TextButton(onClick = { viewModel.importBackup(uri); importUri = null }, modifier = Modifier.pressScale(confirmInteraction), interactionSource = confirmInteraction) {
                     Text(stringResource(R.string.backup_confirm_apply))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { importUri = null }) { Text(stringResource(R.string.cancel)) }
+                val cancelInteraction = rememberPressScaleInteractionSource()
+                TextButton(onClick = { importUri = null }, modifier = Modifier.pressScale(cancelInteraction), interactionSource = cancelInteraction) { Text(stringResource(R.string.cancel)) }
             },
             containerColor = EvoloTheme.colors.surface,
         )

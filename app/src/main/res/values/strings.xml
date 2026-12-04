@@ -40,6 +40,7 @@
     <string name="leave_quota_used">本月请假券已用完</string>
     <string name="action_failed">操作未完成，请重试</string>
     <string name="reward_add">新建奖励</string>
+    <string name="reward_empty">还没有奖励，记下一件想要的东西</string>
     <string name="reward_edit">编辑奖励</string>
     <string name="reward_name">奖励名称</string>
     <string name="reward_cost">所需积分</string>
@@ -157,4 +158,18 @@
     <string name="backup_monday_prompt">本周备份一下数据</string>
     <string name="enabled">已开启</string>
     <string name="enable">开启</string>
+    <string name="appearance_title">外观</string>
+    <string name="theme_mode">主题模式</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_light">浅色</string>
+    <string name="haptic_feedback">触觉反馈</string>
+    <string name="disabled">已关闭</string>
+    <string name="guide_status_ready">已允许</string>
+    <string name="guide_status_needed">待设置</string>
+    <string name="battery_guide_battery">电池优化</string>
+    <string name="battery_guide_battery_body">将 Evolo 设为“不限制”，减少系统休眠对提醒的影响。</string>
+    <string name="battery_guide_notifications">通知权限</string>
+    <string name="battery_guide_notifications_body">允许通知，提醒才能显示在通知栏。</string>
+    <string name="battery_guide_magic_title">荣耀 MagicOS 后台启动</string>
+    <string name="battery_guide_magic_path">设置 → 应用 → 应用启动管理 → Evolo → 手动管理。开启自启动、关联启动和后台活动，并在最近任务里锁定 Evolo。</string>
 </resources>

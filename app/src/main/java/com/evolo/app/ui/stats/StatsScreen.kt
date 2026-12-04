@@ -3,6 +3,7 @@ package com.evolo.app.ui.stats
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,8 @@ import com.evolo.app.domain.review.DayStats
 import com.evolo.app.domain.review.WeeklyStatsCalculator
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
+import com.evolo.app.ui.theme.pressScale
+import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import java.time.LocalDate
 
 @Composable
@@ -64,8 +67,11 @@ fun StatsScreen(
             }
         } else {
             item {
+                val interactionSource = rememberPressScaleInteractionSource()
                 OutlinedButton(
                     onClick = { onOpenReview(WeeklyStatsCalculator.previousWeekStart(snapshot.todayEpochDay)) },
+                    modifier = Modifier.pressScale(interactionSource),
+                    interactionSource = interactionSource,
                     shape = EvoloCorner.Control,
                 ) { Text(stringResource(R.string.review_last_week)) }
             }
@@ -122,11 +128,17 @@ private fun Heatmap(days: List<DayStats>, onSelect: (DayStats) -> Unit) {
         rows.forEach { week ->
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 week.forEach { day ->
+                    val interactionSource = rememberPressScaleInteractionSource()
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clickable(enabled = day != null) { day?.let(onSelect) },
+                            .pressScale(interactionSource)
+                            .clickable(
+                                enabled = day != null,
+                                interactionSource = interactionSource,
+                                indication = null,
+                            ) { day?.let(onSelect) },
                         contentAlignment = Alignment.Center,
                     ) {
                         day?.let {

@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -47,6 +47,13 @@ import com.evolo.app.R
 import com.evolo.app.data.db.ScheduleType
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
+import com.evolo.app.ui.theme.pressScale
+import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
+import com.evolo.app.ui.theme.ThinkingDots
+import com.evolo.app.ui.theme.enterQuietly
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
 
 @Composable
 fun InterviewScreen(
@@ -61,10 +68,11 @@ fun InterviewScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
+            val interactionSource = rememberPressScaleInteractionSource()
+            IconButton(onClick = onBack, modifier = Modifier.pressScale(interactionSource), interactionSource = interactionSource) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
             }
             Text(
@@ -88,7 +96,12 @@ private fun ColumnScope.ChatContent(
     viewModel: InterviewViewModel,
     onOpenSettings: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.messages.size, state.isLoading) {
+        if (listState.layoutInfo.totalItemsCount > 0) listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier.weight(1f).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -96,7 +109,7 @@ private fun ColumnScope.ChatContent(
             ChatBubble(message, viewModel::sendAnswer)
         }
         if (state.isLoading) {
-            item { Text(stringResource(R.string.ai_thinking), color = EvoloTheme.colors.inkSecondary) }
+            item { ThinkingDots(stringResource(R.string.ai_thinking)) }
         }
     }
     state.errorMessage?.let { error ->
@@ -106,8 +119,11 @@ private fun ColumnScope.ChatContent(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(stringResource(error), modifier = Modifier.weight(1f), color = EvoloTheme.colors.inkSecondary)
+            val interactionSource = rememberPressScaleInteractionSource()
             TextButton(
                 onClick = if (error == R.string.ai_config_required) onOpenSettings else viewModel::retry,
+                modifier = Modifier.pressScale(interactionSource),
+                interactionSource = interactionSource,
             ) {
                 Text(stringResource(if (error == R.string.ai_config_required) R.string.ai_open_settings else R.string.ai_retry))
             }
@@ -126,12 +142,14 @@ private fun ColumnScope.ChatContent(
             singleLine = true,
             enabled = !state.isLoading,
         )
+        val interactionSource = rememberPressScaleInteractionSource()
         IconButton(
             onClick = viewModel::sendAnswer,
+            modifier = Modifier.size(48.dp).pressScale(interactionSource),
+            interactionSource = interactionSource,
             enabled = !state.isLoading && state.input.isNotBlank(),
-            modifier = Modifier.size(48.dp),
         ) {
-            Icon(Icons.Filled.Send, contentDescription = stringResource(R.string.ai_send))
+            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.ai_send))
         }
     }
 }
@@ -139,7 +157,7 @@ private fun ColumnScope.ChatContent(
 @Composable
 private fun ChatBubble(message: InterviewMessage, onOption: (String) -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().enterQuietly(),
         shape = EvoloCorner.Card,
         colors = CardDefaults.cardColors(
             containerColor = if (message.isUser) EvoloTheme.colors.ink else EvoloTheme.colors.surface,
@@ -157,9 +175,12 @@ private fun ChatBubble(message: InterviewMessage, onOption: (String) -> Unit) {
             if (message.options.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     message.options.forEach { option ->
+                        val interactionSource = rememberPressScaleInteractionSource()
                         FilterChip(
                             selected = false,
                             onClick = { onOption(option) },
+                            modifier = Modifier.pressScale(interactionSource),
+                            interactionSource = interactionSource,
                             label = { Text(option) },
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = EvoloTheme.colors.surface,
@@ -205,10 +226,12 @@ private fun ColumnScope.PlanPreviewContent(
         }
     }
     state.errorMessage?.let { Text(stringResource(it), color = EvoloTheme.colors.inkSecondary) }
+    val interactionSource = rememberPressScaleInteractionSource()
     Button(
         onClick = viewModel::adopt,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).pressScale(interactionSource),
+        interactionSource = interactionSource,
         enabled = !state.isAdopting && preview.tasks.any(EditablePlanTask::selected),
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         shape = EvoloCorner.Control,
         colors = ButtonDefaults.buttonColors(
             containerColor = EvoloTheme.colors.ink,
@@ -232,9 +255,12 @@ private fun PlanTaskEditor(task: EditablePlanTask, index: Int, viewModel: Interv
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val selectionInteraction = rememberPressScaleInteractionSource()
                 Checkbox(
                     checked = task.selected,
                     onCheckedChange = { viewModel.setTaskSelected(index, it) },
+                    modifier = Modifier.pressScale(selectionInteraction),
+                    interactionSource = selectionInteraction,
                     colors = CheckboxDefaults.colors(
                         checkedColor = EvoloTheme.colors.ink,
                         uncheckedColor = EvoloTheme.colors.inkSecondary,
@@ -257,24 +283,33 @@ private fun PlanTaskEditor(task: EditablePlanTask, index: Int, viewModel: Interv
                 singleLine = true,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val dailyInteraction = rememberPressScaleInteractionSource()
                 RadioButton(
                     selected = task.scheduleType == ScheduleType.DAILY,
                     onClick = { viewModel.setTaskSchedule(index, ScheduleType.DAILY) },
+                    modifier = Modifier.pressScale(dailyInteraction),
+                    interactionSource = dailyInteraction,
                 )
                 Text(stringResource(R.string.schedule_daily))
                 Spacer(Modifier.width(8.dp))
+                val weeklyInteraction = rememberPressScaleInteractionSource()
                 RadioButton(
                     selected = task.scheduleType == ScheduleType.WEEKDAYS,
                     onClick = { viewModel.setTaskSchedule(index, ScheduleType.WEEKDAYS) },
+                    modifier = Modifier.pressScale(weeklyInteraction),
+                    interactionSource = weeklyInteraction,
                 )
                 Text(stringResource(R.string.schedule_weekly))
             }
             if (task.scheduleType == ScheduleType.WEEKDAYS) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     WEEKDAY_LABELS.forEachIndexed { day, label ->
+                        val interactionSource = rememberPressScaleInteractionSource()
                         FilterChip(
                             selected = day in task.weekdays,
                             onClick = { viewModel.toggleWeekday(index, day) },
+                            modifier = Modifier.pressScale(interactionSource),
+                            interactionSource = interactionSource,
                             label = { Text(stringResource(label)) },
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = EvoloTheme.colors.surface,
@@ -327,9 +362,12 @@ private fun PlanRewardEditor(reward: EditablePlanReward, index: Int, viewModel: 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val interactionSource = rememberPressScaleInteractionSource()
             Checkbox(
                 checked = reward.selected,
                 onCheckedChange = { viewModel.setRewardSelected(index, it) },
+                modifier = Modifier.pressScale(interactionSource),
+                interactionSource = interactionSource,
                 colors = CheckboxDefaults.colors(
                     checkedColor = EvoloTheme.colors.ink,
                     uncheckedColor = EvoloTheme.colors.inkSecondary,

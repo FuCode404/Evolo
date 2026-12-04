@@ -127,6 +127,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsStore.setWeeklyBackupReminderEnabled(enabled) }
     }
 
+    fun setDarkTheme(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setDarkTheme(enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setHapticsEnabled(enabled) }
+    }
+
     private fun aiFailureMessage(error: Throwable): Int = when ((error as? AiClientException)?.failure) {
         AiFailure.CONFIGURATION -> com.evolo.app.R.string.ai_config_invalid
         AiFailure.AUTHENTICATION -> com.evolo.app.R.string.ai_auth_error

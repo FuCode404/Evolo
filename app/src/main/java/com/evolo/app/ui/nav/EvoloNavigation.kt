@@ -1,6 +1,7 @@
 package com.evolo.app.ui.nav
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -59,11 +60,13 @@ import androidx.navigation.compose.rememberNavController
 import com.evolo.app.R
 import com.evolo.app.ui.theme.EvoloTheme
 import com.evolo.app.ui.theme.Motion
+import com.evolo.app.ui.theme.LocalMotionEnabled
 import com.evolo.app.ui.theme.pressScale
 import com.evolo.app.ui.today.TodayScreen
 import com.evolo.app.ui.plan.PlanScreen
 import com.evolo.app.ui.reward.RewardScreen
 import com.evolo.app.ui.settings.SettingsScreen
+import com.evolo.app.ui.settings.BatteryGuideScreen
 import com.evolo.app.ui.interview.InterviewScreen
 import com.evolo.app.ui.stats.StatsScreen
 import com.evolo.app.ui.review.ReviewScreen
@@ -80,6 +83,9 @@ private val tabs = listOf(
 fun EvoloNavigation() {
     val navController = rememberNavController()
     val secondaryPageOffset = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val motionEnabled = LocalMotionEnabled.current
+    val fadeAnimation = if (motionEnabled) Motion.Fade else snap()
+    val pageMovement = if (motionEnabled) Motion.Gentle else snap()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: tabs.first().route
 
@@ -99,19 +105,19 @@ fun EvoloNavigation() {
             startDestination = tabs.first().route,
             modifier = Modifier.padding(innerPadding),
             enterTransition = {
-                fadeIn(Motion.Fade) + slideInVertically(
+                fadeIn(fadeAnimation) + slideInVertically(
                     initialOffsetY = { 12 },
-                    animationSpec = Motion.Gentle,
+                    animationSpec = pageMovement,
                 )
             },
-            exitTransition = { fadeOut(Motion.Fade) },
+            exitTransition = { fadeOut(fadeAnimation) },
             popEnterTransition = {
-                fadeIn(Motion.Fade) + slideInVertically(
+                fadeIn(fadeAnimation) + slideInVertically(
                     initialOffsetY = { 12 },
-                    animationSpec = Motion.Gentle,
+                    animationSpec = pageMovement,
                 )
             },
-            popExitTransition = { fadeOut(Motion.Fade) },
+            popExitTransition = { fadeOut(fadeAnimation) },
         ) {
             tabs.forEach { tab ->
                 composable(tab.route) {
@@ -125,7 +131,7 @@ fun EvoloNavigation() {
                         "plan" -> PlanScreen(onStartInterview = { navController.navigate("interview/0") })
                         "reward" -> RewardScreen()
                         "stats" -> StatsScreen(onOpenReview = { weekStart -> navController.navigate("review/$weekStart") })
-                        "settings" -> SettingsScreen()
+                        "settings" -> SettingsScreen(onOpenBatteryGuide = { navController.navigate("battery-guide") })
                         else -> ShellScreen(title = stringResource(tab.label))
                     }
                 }
@@ -134,22 +140,22 @@ fun EvoloNavigation() {
                 route = "interview/{lowValleyTaskId}",
                 arguments = listOf(navArgument("lowValleyTaskId") { type = NavType.StringType }),
                 enterTransition = {
-                    fadeIn(Motion.Fade) + slideInVertically(
+                    fadeIn(fadeAnimation) + slideInVertically(
                         initialOffsetY = { secondaryPageOffset },
-                        animationSpec = Motion.Gentle,
+                        animationSpec = pageMovement,
                     )
                 },
-                exitTransition = { fadeOut(Motion.Fade) },
+                exitTransition = { fadeOut(fadeAnimation) },
                 popEnterTransition = {
-                    fadeIn(Motion.Fade) + slideInVertically(
+                    fadeIn(fadeAnimation) + slideInVertically(
                         initialOffsetY = { secondaryPageOffset },
-                        animationSpec = Motion.Gentle,
+                        animationSpec = pageMovement,
                     )
                 },
                 popExitTransition = {
-                    fadeOut(Motion.Fade) + slideOutVertically(
+                    fadeOut(fadeAnimation) + slideOutVertically(
                         targetOffsetY = { secondaryPageOffset },
-                        animationSpec = Motion.Gentle,
+                        animationSpec = pageMovement,
                     )
                 },
             ) {
@@ -167,6 +173,9 @@ fun EvoloNavigation() {
                     onBack = { navController.popBackStack() },
                     onOpenSettings = { navController.navigate("settings") },
                 )
+            }
+            composable("battery-guide") {
+                BatteryGuideScreen(onBack = { navController.popBackStack() })
             }
         }
     }
@@ -197,7 +206,7 @@ private fun EvoloBottomBar(
         val tabWidth = maxWidth / tabs.size
         val indicatorX by animateDpAsState(
             targetValue = (tabWidth - 56.dp) / 2 + tabWidth * selectedIndex,
-            animationSpec = Motion.Standard,
+            animationSpec = if (LocalMotionEnabled.current) Motion.Standard else snap(),
             label = "selectedTabIndicator",
         )
 

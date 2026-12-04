@@ -57,7 +57,13 @@ import com.evolo.app.data.db.CheckInStatus
 import com.evolo.app.ui.theme.EvoloTheme
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.pressScale
+import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+import com.evolo.app.ui.theme.CompletionMark
+import com.evolo.app.ui.theme.RollingNumber
+import com.evolo.app.ui.theme.rememberHapticAction
+import androidx.compose.ui.text.style.TextDecoration
 
 @Composable
 fun TodayScreen(
@@ -96,19 +102,19 @@ fun TodayScreen(
                 verticalAlignment = Alignment.Bottom,
             ) {
                 Text(
-                    state.date.format(DateTimeFormatter.ofPattern("M月d日 EEEE")),
+                    state.date.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.SIMPLIFIED_CHINESE)),
                     style = MaterialTheme.typography.labelSmall,
                     color = EvoloTheme.colors.inkSecondary,
                 )
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(stringResource(R.string.points_label), style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
-                        Text(state.points.toString(), style = MaterialTheme.typography.displayLarge)
+                        RollingNumber(state.points)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(stringResource(R.string.streak_label), style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Text(state.streak.toString(), style = MaterialTheme.typography.headlineSmall)
+                            RollingNumber(state.streak, style = MaterialTheme.typography.headlineSmall)
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.days_unit), style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
                         }
@@ -129,11 +135,13 @@ fun TodayScreen(
                             color = EvoloTheme.colors.inkSecondary,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val chatInteraction = rememberPressScaleInteractionSource()
                             TextButton(onClick = {
                                 viewModel.handleLowValleyPrompt()
                                 onOpenInterview(candidate.taskId)
-                            }) { Text(stringResource(R.string.low_valley_chat)) }
-                            TextButton(onClick = viewModel::handleLowValleyPrompt) {
+                            }, modifier = Modifier.pressScale(chatInteraction), interactionSource = chatInteraction) { Text(stringResource(R.string.low_valley_chat)) }
+                            val dismissInteraction = rememberPressScaleInteractionSource()
+                            TextButton(onClick = viewModel::handleLowValleyPrompt, modifier = Modifier.pressScale(dismissInteraction), interactionSource = dismissInteraction) {
                                 Text(stringResource(R.string.low_valley_dismiss))
                             }
                         }
@@ -141,12 +149,14 @@ fun TodayScreen(
                 }
             }
             state.reviewWeekStartEpochDay?.let { weekStart ->
-                TextButton(onClick = { onOpenReview(weekStart) }) {
+                val interactionSource = rememberPressScaleInteractionSource()
+                TextButton(onClick = { onOpenReview(weekStart) }, modifier = Modifier.pressScale(interactionSource), interactionSource = interactionSource) {
                     Text(stringResource(R.string.review_last_week))
                 }
             }
             if (state.showWeeklyBackupReminder) {
-                TextButton(onClick = onOpenSettings) {
+                val interactionSource = rememberPressScaleInteractionSource()
+                TextButton(onClick = onOpenSettings, modifier = Modifier.pressScale(interactionSource), interactionSource = interactionSource) {
                     Text(stringResource(R.string.backup_monday_prompt))
                 }
             }
@@ -161,12 +171,14 @@ fun TodayScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(state.tasks, key = { it.task.id }) { item ->
+                            Box(Modifier.animateItem()) {
                             TodayTaskCard(
                                 item = item,
                                 onToggle = { viewModel.toggleDone(item.task.id, state.epochDay, item.status == CheckInStatus.DONE) },
                                 onDetails = { detailsTask = item },
                                 onLeave = { viewModel.leave(item.task.id, state.epochDay) },
                             )
+                            }
                         }
                         if (state.tasks.all { it.status != null }) {
                             item(key = "all-done") {
@@ -209,7 +221,8 @@ private fun EmptyToday(onOpenPlan: () -> Unit) {
     ) {
         Text(stringResource(R.string.task_empty), color = EvoloTheme.colors.inkSecondary)
         Spacer(Modifier.height(16.dp))
-        TextButton(onClick = onOpenPlan) { Text(stringResource(R.string.task_add)) }
+        val interactionSource = rememberPressScaleInteractionSource()
+        TextButton(onClick = onOpenPlan, modifier = Modifier.pressScale(interactionSource), interactionSource = interactionSource) { Text(stringResource(R.string.task_add)) }
     }
 }
 
@@ -227,6 +240,7 @@ private fun TodayTaskCard(
         if (done) R.string.task_undone_description else R.string.task_done_description,
         item.task.title,
     )
+    val toggle = rememberHapticAction(onToggle)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -247,17 +261,10 @@ private fun TodayTaskCard(
                         contentDescription = accessibleToggleDescription
                         toggleableState = if (done) ToggleableState.On else ToggleableState.Off
                     }
-                    .pressScale(role = Role.Checkbox, onClick = onToggle),
+                    .pressScale(role = Role.Checkbox, onClick = toggle),
                 contentAlignment = Alignment.Center,
             ) {
-                Surface(
-                    modifier = Modifier.size(28.dp),
-                    shape = CircleShape,
-                    color = if (done) EvoloTheme.colors.ink else EvoloTheme.colors.surface,
-                    border = if (done) null else BorderStroke(1.dp, EvoloTheme.colors.inkSecondary),
-                ) {
-                    if (done) Icon(Icons.Filled.Check, contentDescription = null, tint = EvoloTheme.colors.background)
-                }
+                CompletionMark(done)
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -265,6 +272,7 @@ private fun TodayTaskCard(
                     text = item.task.title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = if (completed) EvoloTheme.colors.inkSecondary else EvoloTheme.colors.ink,
+                    textDecoration = if (done) TextDecoration.LineThrough else null,
                 )
                 val details = listOfNotNull(
                     item.task.targetMinutes?.let { stringResource(R.string.task_minutes_value, it) },
@@ -277,19 +285,26 @@ private fun TodayTaskCard(
                 }
             }
             Box {
-                IconButton(onClick = { menuExpanded = true }) {
+                val menuInteraction = rememberPressScaleInteractionSource()
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.pressScale(menuInteraction), interactionSource = menuInteraction) {
                     Icon(Icons.Filled.MoreHoriz, contentDescription = stringResource(R.string.checkin_options))
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     if (item.status == null) {
+                        val leaveInteraction = rememberPressScaleInteractionSource()
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.leave)) },
                             onClick = { menuExpanded = false; onLeave() },
+                            modifier = Modifier.pressScale(leaveInteraction),
+                            interactionSource = leaveInteraction,
                         )
                     }
+                    val detailsInteraction = rememberPressScaleInteractionSource()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.checkin_note)) },
                         onClick = { menuExpanded = false; onDetails() },
+                        modifier = Modifier.pressScale(detailsInteraction),
+                        interactionSource = detailsInteraction,
                     )
                 }
             }
@@ -326,10 +341,12 @@ private fun CheckInDetailsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(minutes.toIntOrNull(), note) }) { Text(stringResource(R.string.save)) }
+            val saveInteraction = rememberPressScaleInteractionSource()
+            TextButton(onClick = { onSave(minutes.toIntOrNull(), note) }, modifier = Modifier.pressScale(saveInteraction), interactionSource = saveInteraction) { Text(stringResource(R.string.save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            val cancelInteraction = rememberPressScaleInteractionSource()
+            TextButton(onClick = onDismiss, modifier = Modifier.pressScale(cancelInteraction), interactionSource = cancelInteraction) { Text(stringResource(R.string.cancel)) }
         },
         containerColor = EvoloTheme.colors.surface,
         titleContentColor = EvoloTheme.colors.ink,

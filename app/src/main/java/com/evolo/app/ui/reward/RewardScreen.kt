@@ -48,6 +48,10 @@ import com.evolo.app.R
 import com.evolo.app.data.db.RewardEntity
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
+import com.evolo.app.ui.theme.pressScale
+import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
+import com.evolo.app.ui.theme.RollingNumber
+import com.evolo.app.ui.theme.rememberHapticAction
 
 @Composable
 fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
@@ -75,10 +79,13 @@ fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
         ) {
             Column {
                 Text(stringResource(R.string.points_label), style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
-                Text(state.balance.toString(), style = MaterialTheme.typography.displayLarge)
+                RollingNumber(state.balance)
             }
+            val addInteraction = rememberPressScaleInteractionSource()
             OutlinedButton(
                 onClick = { editingReward = null; showEditor = true },
+                modifier = Modifier.pressScale(addInteraction),
+                interactionSource = addInteraction,
                 shape = EvoloCorner.Control,
                 border = BorderStroke(1.dp, EvoloTheme.colors.line),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = EvoloTheme.colors.ink),
@@ -91,7 +98,24 @@ fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
         Spacer(Modifier.height(20.dp))
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (state.rewards.isEmpty()) {
+                item(key = "reward-empty") {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
+                        Text(stringResource(R.string.reward_empty), color = EvoloTheme.colors.inkSecondary)
+                        Spacer(Modifier.height(8.dp))
+                        val emptyAddInteraction = rememberPressScaleInteractionSource()
+                        OutlinedButton(
+                            onClick = { editingReward = null; showEditor = true },
+                            modifier = Modifier.pressScale(emptyAddInteraction),
+                            interactionSource = emptyAddInteraction,
+                            shape = EvoloCorner.Control,
+                            border = BorderStroke(1.dp, EvoloTheme.colors.line),
+                        ) { Text(stringResource(R.string.reward_add)) }
+                    }
+                }
+            }
             items(state.rewards, key = RewardEntity::id) { reward ->
+                androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
                 RewardCard(
                     reward = reward,
                     balance = state.balance,
@@ -99,6 +123,7 @@ fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
                     onEdit = { editingReward = reward; showEditor = true },
                     onDeactivate = { viewModel.deactivate(reward.id) },
                 )
+                }
             }
             if (state.history.isNotEmpty()) {
                 item(key = "history-title") {
@@ -151,12 +176,14 @@ fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
             onDismissRequest = { redeemingReward = null },
             title = { Text(stringResource(R.string.redeem_confirm, reward.name)) },
             confirmButton = {
-                TextButton(onClick = { viewModel.redeem(reward.id); redeemingReward = null }) {
+                val redeemInteraction = rememberPressScaleInteractionSource()
+                TextButton(onClick = rememberHapticAction { viewModel.redeem(reward.id); redeemingReward = null }, modifier = Modifier.pressScale(redeemInteraction), interactionSource = redeemInteraction) {
                     Text(stringResource(R.string.redeem))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { redeemingReward = null }) { Text(stringResource(R.string.cancel)) }
+                val cancelInteraction = rememberPressScaleInteractionSource()
+                TextButton(onClick = { redeemingReward = null }, modifier = Modifier.pressScale(cancelInteraction), interactionSource = cancelInteraction) { Text(stringResource(R.string.cancel)) }
             },
             containerColor = EvoloTheme.colors.surface,
         )
@@ -195,22 +222,30 @@ private fun RewardCard(
                     )
                 }
             }
-            TextButton(onClick = onRedeem, enabled = affordable) {
+            val redeemInteraction = rememberPressScaleInteractionSource()
+            TextButton(onClick = onRedeem, modifier = Modifier.pressScale(redeemInteraction), interactionSource = redeemInteraction, enabled = affordable) {
                 Text(stringResource(R.string.redeem))
             }
             androidx.compose.foundation.layout.Box {
-                IconButton(onClick = { menuExpanded = true }) {
+                val menuInteraction = rememberPressScaleInteractionSource()
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.pressScale(menuInteraction), interactionSource = menuInteraction) {
                     Icon(Icons.Filled.MoreHoriz, contentDescription = stringResource(R.string.reward_options))
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    val editInteraction = rememberPressScaleInteractionSource()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.reward_edit)) },
                         leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                         onClick = { menuExpanded = false; onEdit() },
+                        modifier = Modifier.pressScale(editInteraction),
+                        interactionSource = editInteraction,
                     )
+                    val archiveInteraction = rememberPressScaleInteractionSource()
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.archive)) },
                         onClick = { menuExpanded = false; onDeactivate() },
+                        modifier = Modifier.pressScale(archiveInteraction),
+                        interactionSource = archiveInteraction,
                     )
                 }
             }
@@ -244,10 +279,12 @@ private fun RewardEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name, cost.toIntOrNull(), note) }) { Text(stringResource(R.string.save)) }
+            val saveInteraction = rememberPressScaleInteractionSource()
+            TextButton(onClick = { onSave(name, cost.toIntOrNull(), note) }, modifier = Modifier.pressScale(saveInteraction), interactionSource = saveInteraction) { Text(stringResource(R.string.save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            val cancelInteraction = rememberPressScaleInteractionSource()
+            TextButton(onClick = onDismiss, modifier = Modifier.pressScale(cancelInteraction), interactionSource = cancelInteraction) { Text(stringResource(R.string.cancel)) }
         },
         containerColor = EvoloTheme.colors.surface,
     )
