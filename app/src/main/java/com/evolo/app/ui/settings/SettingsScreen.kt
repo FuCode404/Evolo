@@ -30,6 +30,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,6 +58,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     var dailyBonus by remember { mutableStateOf("5") }
     var reminder1 by remember { mutableStateOf("") }
     var reminder2 by remember { mutableStateOf("") }
+    var aiBaseUrl by remember { mutableStateOf("") }
+    var aiModel by remember { mutableStateOf("") }
+    var aiApiKey by remember { mutableStateOf("") }
     var showBatteryGuide by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings) {
@@ -65,10 +69,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         dailyBonus = settings.dailyBonusPoints.toString()
         reminder1 = settings.reminderTimes.getOrNull(0).orEmpty()
         reminder2 = settings.reminderTimes.getOrNull(1).orEmpty()
+        aiBaseUrl = settings.aiBaseUrl
+        aiModel = settings.aiModel
     }
     LaunchedEffect(message) {
         message?.let {
             snackbarHostState.showSnackbar(context.getString(it))
+            if (it == R.string.ai_config_saved) aiApiKey = ""
             viewModel.clearMessage()
         }
     }
@@ -87,18 +94,54 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         }
         item {
             SettingsGroup {
+                Text(stringResource(R.string.ai_settings_title), style = MaterialTheme.typography.labelLarge)
+                OutlinedTextField(
+                    value = aiBaseUrl,
+                    onValueChange = { aiBaseUrl = it },
+                    label = { Text(stringResource(R.string.ai_base_url)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = aiModel,
+                    onValueChange = { aiModel = it },
+                    label = { Text(stringResource(R.string.ai_model)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = aiApiKey,
+                    onValueChange = { aiApiKey = it },
+                    label = { Text(stringResource(R.string.ai_api_key)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { viewModel.saveAiConfig(aiBaseUrl, aiModel, aiApiKey) },
+                        shape = EvoloCorner.Control,
+                        border = BorderStroke(1.dp, EvoloTheme.colors.line),
+                    ) { Text(stringResource(R.string.save)) }
+                    OutlinedButton(
+                        onClick = { viewModel.testAiConnection(aiBaseUrl, aiModel, aiApiKey) },
+                        shape = EvoloCorner.Control,
+                        border = BorderStroke(1.dp, EvoloTheme.colors.line),
+                    ) { Text(stringResource(R.string.ai_test_connection)) }
+                }
+            }
+        }
+        item {
+            SettingsGroup {
                 OutlinedTextField(
                     value = reminder1,
                     onValueChange = { reminder1 = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5) },
                     label = { Text(stringResource(R.string.reminder_times)) },
-                    placeholder = { Text("09:00") },
+                    placeholder = { Text(stringResource(R.string.time_example_morning)) },
                     singleLine = true,
                 )
                 OutlinedTextField(
                     value = reminder2,
                     onValueChange = { reminder2 = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5) },
                     label = { Text(stringResource(R.string.reminder_second_time)) },
-                    placeholder = { Text("20:30") },
+                    placeholder = { Text(stringResource(R.string.time_example_evening)) },
                     singleLine = true,
                 )
                 OutlinedTextField(

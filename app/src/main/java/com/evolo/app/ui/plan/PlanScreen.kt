@@ -66,7 +66,10 @@ private val weekdayLabels = listOf(
 )
 
 @Composable
-fun PlanScreen(viewModel: PlanViewModel = hiltViewModel()) {
+fun PlanScreen(
+    onStartInterview: () -> Unit,
+    viewModel: PlanViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsState()
     val message by viewModel.message.collectAsState()
     val displayedMessage = message?.let { stringResource(it) }
@@ -89,15 +92,16 @@ fun PlanScreen(viewModel: PlanViewModel = hiltViewModel()) {
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(stringResource(R.string.tab_plan), style = MaterialTheme.typography.titleLarge)
-            OutlinedButton(
-                onClick = { editingTask = null; showTaskDialog = true },
-                shape = EvoloCorner.Control,
-                border = BorderStroke(1.dp, EvoloTheme.colors.line),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = EvoloTheme.colors.ink),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.task_add))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(
+                    onClick = onStartInterview,
+                    shape = EvoloCorner.Control,
+                    border = BorderStroke(1.dp, EvoloTheme.colors.line),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EvoloTheme.colors.ink),
+                ) { Text(stringResource(R.string.ai_plan)) }
+                IconButton(onClick = { editingTask = null; showTaskDialog = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.task_add))
+                }
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -268,7 +272,7 @@ private fun TaskEditorDialog(
                     value = reminder,
                     onValueChange = { reminder = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5) },
                     label = { Text(stringResource(R.string.task_reminder)) },
-                    placeholder = { Text("21:30") },
+                    placeholder = { Text(stringResource(R.string.time_example_reminder)) },
                     singleLine = true,
                 )
             }

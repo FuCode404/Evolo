@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +61,7 @@ import com.evolo.app.ui.today.TodayScreen
 import com.evolo.app.ui.plan.PlanScreen
 import com.evolo.app.ui.reward.RewardScreen
 import com.evolo.app.ui.settings.SettingsScreen
+import com.evolo.app.ui.interview.InterviewScreen
 
 private val tabs = listOf(
     AppTab("today", R.string.tab_today, Icons.Outlined.Today, Icons.Filled.Today),
@@ -71,6 +74,7 @@ private val tabs = listOf(
 @Composable
 fun EvoloNavigation() {
     val navController = rememberNavController()
+    val secondaryPageOffset = with(LocalDensity.current) { 24.dp.roundToPx() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: tabs.first().route
 
@@ -80,13 +84,15 @@ fun EvoloNavigation() {
             .windowInsetsPadding(WindowInsets.safeDrawing),
         containerColor = EvoloTheme.colors.background,
         bottomBar = {
-            EvoloBottomBar(currentRoute) { route ->
-                navController.navigate(route) {
-                    popUpTo(navController.graph.findStartDestination().id) {
-                        saveState = true
+            if (tabs.any { it.route == currentRoute }) {
+                EvoloBottomBar(currentRoute) { route ->
+                    navController.navigate(route) {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
                     }
-                    launchSingleTop = true
-                    restoreState = true
                 }
             }
         },
@@ -114,12 +120,40 @@ fun EvoloNavigation() {
                 composable(tab.route) {
                     when (tab.route) {
                         "today" -> TodayScreen(onOpenPlan = { navController.navigate("plan") })
-                        "plan" -> PlanScreen()
+                        "plan" -> PlanScreen(onStartInterview = { navController.navigate("interview") })
                         "reward" -> RewardScreen()
                         "settings" -> SettingsScreen()
                         else -> ShellScreen(title = stringResource(tab.label))
                     }
                 }
+            }
+            composable(
+                route = "interview",
+                enterTransition = {
+                    fadeIn(Motion.Fade) + slideInVertically(
+                        initialOffsetY = { secondaryPageOffset },
+                        animationSpec = Motion.Gentle,
+                    )
+                },
+                exitTransition = { fadeOut(Motion.Fade) },
+                popEnterTransition = {
+                    fadeIn(Motion.Fade) + slideInVertically(
+                        initialOffsetY = { secondaryPageOffset },
+                        animationSpec = Motion.Gentle,
+                    )
+                },
+                popExitTransition = {
+                    fadeOut(Motion.Fade) + slideOutVertically(
+                        targetOffsetY = { secondaryPageOffset },
+                        animationSpec = Motion.Gentle,
+                    )
+                },
+            ) {
+                InterviewScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate("settings") },
+                    onAdopted = { navController.popBackStack() },
+                )
             }
         }
     }

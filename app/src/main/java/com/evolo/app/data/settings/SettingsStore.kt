@@ -20,6 +20,8 @@ data class UserSettings(
     val monthlyLeaveQuota: Int = 2,
     val dailyBonusPoints: Int = 5,
     val reminderTimes: List<String> = emptyList(),
+    val aiBaseUrl: String = "https://api.deepseek.com",
+    val aiModel: String = "",
 )
 
 @Singleton
@@ -31,6 +33,8 @@ class SettingsStore @Inject constructor(
         val monthlyLeaveQuota = intPreferencesKey("monthly_leave_quota")
         val dailyBonusPoints = intPreferencesKey("daily_bonus_points")
         val reminderTimes = stringPreferencesKey("reminder_times")
+        val aiBaseUrl = stringPreferencesKey("ai_base_url")
+        val aiModel = stringPreferencesKey("ai_model")
     }
 
     val settings: Flow<UserSettings> = context.evoloSettingsDataStore.data.map { preferences ->
@@ -45,6 +49,8 @@ class SettingsStore @Inject constructor(
                 .filter(String::isNotEmpty)
                 .distinct()
                 .take(2),
+            aiBaseUrl = preferences[Keys.aiBaseUrl] ?: "https://api.deepseek.com",
+            aiModel = preferences[Keys.aiModel].orEmpty(),
         )
     }
 
@@ -70,6 +76,14 @@ class SettingsStore @Inject constructor(
         val normalized = times.map { LocalTime.parse(it).toString() }.distinct()
         context.evoloSettingsDataStore.edit {
             it[Keys.reminderTimes] = normalized.joinToString(",")
+        }
+    }
+
+    suspend fun setAiConfig(baseUrl: String, model: String) {
+        require(baseUrl.isNotBlank() && model.isNotBlank())
+        context.evoloSettingsDataStore.edit {
+            it[Keys.aiBaseUrl] = baseUrl.trim().trimEnd('/')
+            it[Keys.aiModel] = model.trim()
         }
     }
 }

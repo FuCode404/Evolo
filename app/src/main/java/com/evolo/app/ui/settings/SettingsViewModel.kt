@@ -2,6 +2,11 @@ package com.evolo.app.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.evolo.app.data.ai.AiClient
+import com.evolo.app.data.ai.AiClientException
+import com.evolo.app.data.ai.AiConfig
+import com.evolo.app.data.ai.AiFailure
+import com.evolo.app.data.ai.SecretStore
 import com.evolo.app.data.settings.SettingsStore
 import com.evolo.app.data.settings.UserSettings
 import com.evolo.app.reminder.ReminderScheduler
@@ -22,6 +27,8 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     private val settingsStore: SettingsStore,
     private val reminderScheduler: ReminderScheduler,
+    private val aiClient: AiClient,
+    private val secretStore: SecretStore,
 ) : ViewModel() {
     private val _message = MutableStateFlow<Int?>(null)
     val message: StateFlow<Int?> = _message
@@ -60,6 +67,51 @@ class SettingsViewModel @Inject constructor(
         runCatching { reminderScheduler.scheduleTest() }
             .onSuccess { _message.value = com.evolo.app.R.string.test_reminder_scheduled }
             .onFailure { _message.value = com.evolo.app.R.string.reminder_permission_needed }
+    }
+
+    fun saveAiConfig(baseUrl: String, model: String, apiKey: String) {
+        viewModelScope.launch {
+            _message.value = null
+            runCatching {
+                require(baseUrl.trim().startsWith("https://", ignoreCase = true))
+                settingsStore.setAiConfig(baseUrl, model)
+                if (apiKey.isNotBlank()) secretStore.write(apiKey.trim())
+            }.onSuccess {
+                _message.value = com.evolo.app.R.string.ai_config_saved
+            }.onFailure {
+                _message.value = com.evolo.app.R.string.ai_config_invalid
+            }
+        }
+    }
+
+    fun testAiConnection(baseUrl: String, model: String, apiKey: String) {
+        viewModelScope.launch {
+            _message.value = null
+            runCatching {
+                val savedKey = secretStore.read()
+                aiClient.testConnection(
+                    AiConfig(
+                        baseUrl = baseUrl.trim(),
+                        model = model.trim(),
+                        apiKey = apiKey.trim().ifEmpty { savedKey.orEmpty() },
+                    ),
+                )
+            }.onSuccess {
+                _message.value = com.evolo.app.R.string.ai_connection_ok
+            }.onFailure { error ->
+                _message.value = aiFailureMessage(error)
+            }
+        }
+    }
+
+    private fun aiFailureMessage(error: Throwable): Int = when ((error as? AiClientException)?.failure) {
+        AiFailure.CONFIGURATION -> com.evolo.app.R.string.ai_config_invalid
+        AiFailure.AUTHENTICATION -> com.evolo.app.R.string.ai_auth_error
+        AiFailure.ENDPOINT -> com.evolo.app.R.string.ai_endpoint_error
+        AiFailure.SERVICE -> com.evolo.app.R.string.ai_service_error
+        AiFailure.NETWORK -> com.evolo.app.R.string.ai_network_error
+        AiFailure.RESPONSE_FORMAT -> com.evolo.app.R.string.ai_response_error
+        null -> com.evolo.app.R.string.ai_service_error
     }
 
     fun clearMessage() {
