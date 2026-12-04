@@ -20,4 +20,10 @@ class Converters {
 
     @TypeConverter
     fun stringToLedgerReason(value: String): LedgerReason = LedgerReason.valueOf(value)
+
+    @TypeConverter
+    fun reviewStatusToString(value: ReviewStatus): String = value.name
+
+    @TypeConverter
+    fun stringToReviewStatus(value: String): ReviewStatus = ReviewStatus.valueOf(value)
 }

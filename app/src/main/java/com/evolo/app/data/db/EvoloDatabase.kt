@@ -11,8 +11,10 @@ import androidx.room.TypeConverters
         PointsLedgerEntity::class,
         RewardEntity::class,
         RedemptionEntity::class,
+        WeeklyReviewEntity::class,
+        ReviewAdjustmentEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -22,4 +24,5 @@ abstract class EvoloDatabase : RoomDatabase() {
     abstract fun pointsLedgerDao(): PointsLedgerDao
     abstract fun rewardDao(): RewardDao
     abstract fun redemptionDao(): RedemptionDao
+    abstract fun reviewDao(): ReviewDao
 }

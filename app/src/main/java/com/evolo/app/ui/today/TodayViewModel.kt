@@ -8,6 +8,10 @@ import com.evolo.app.data.repo.CheckInRepository
 import com.evolo.app.data.repo.LeaveQuotaExceededException
 import com.evolo.app.data.repo.PointsRepository
 import com.evolo.app.data.repo.TaskRepository
+import com.evolo.app.data.repo.WeeklyReviewRepository
+import com.evolo.app.domain.review.LowValleyCandidate
+import com.evolo.app.domain.review.LowValleyDetector
+import com.evolo.app.domain.review.WeeklyStatsCalculator
 import com.evolo.app.data.settings.SettingsStore
 import com.evolo.app.data.settings.UserSettings
 import com.evolo.app.domain.DayClock
@@ -38,6 +42,9 @@ data class TodayUiState(
     val tasks: List<TodayTask> = emptyList(),
     val points: Int = 0,
     val streak: Int = 0,
+    val reviewWeekStartEpochDay: Long? = null,
+    val lowValley: LowValleyCandidate? = null,
+    val showWeeklyBackupReminder: Boolean = false,
     val isLoading: Boolean = true,
 )
 
@@ -47,10 +54,12 @@ class TodayViewModel @Inject constructor(
     private val checkInRepository: CheckInRepository,
     private val pointsRepository: PointsRepository,
     private val settingsStore: SettingsStore,
+    private val weeklyReviewRepository: WeeklyReviewRepository,
 ) : ViewModel() {
     private val refresh = MutableStateFlow(0)
     private val _message = MutableStateFlow<Int?>(null)
     val message: StateFlow<Int?> = _message
+    private var presentedLowValleyKey: Pair<Long, Long>? = null
 
     val state: StateFlow<TodayUiState> = combine(settingsStore.settings, refresh) { settings, _ -> settings }
         .flatMapLatest { settings ->
@@ -71,6 +80,35 @@ class TodayViewModel @Inject constructor(
                         )
                     }
                     val checkInsByTask = checkIns.associateBy { it.taskId }
+                    val previousCheckIns = checkInRepository.getBetweenDays(epochDay - 14, epochDay - 1)
+                    val lowValleyCandidate = LowValleyDetector.find(
+                        todayEpochDay = epochDay,
+                        tasks = tasks,
+                        checkIns = previousCheckIns,
+                        zoneId = ZoneId.systemDefault(),
+                        dayStartHour = settings.dayStartHour,
+                    )
+                    val candidateKey = lowValleyCandidate?.let {
+                        it.taskId to it.secondMissedEpochDay
+                    }
+                    if (lowValleyCandidate != null && candidateKey != presentedLowValleyKey &&
+                        (settings.lowValleyShownTaskId != lowValleyCandidate.taskId ||
+                            settings.lowValleyShownSecondMissDay != lowValleyCandidate.secondMissedEpochDay)
+                    ) {
+                        presentedLowValleyKey = candidateKey
+                        viewModelScope.launch {
+                            settingsStore.markLowValleyPrompt(
+                                lowValleyCandidate.taskId,
+                                lowValleyCandidate.secondMissedEpochDay,
+                            )
+                        }
+                    }
+                    val showLowValley = lowValleyCandidate?.takeIf {
+                        candidateKey == presentedLowValleyKey
+                    }
+                    val reviewWeekStart = WeeklyStatsCalculator.previousWeekStart(epochDay)
+                        .takeIf { today.dayOfWeek == java.time.DayOfWeek.MONDAY }
+                        ?.takeUnless { weeklyReviewRepository.isReviewApplied(it) }
                     TodayUiState(
                         epochDay = epochDay,
                         date = today,
@@ -80,6 +118,10 @@ class TodayViewModel @Inject constructor(
                         },
                         points = points,
                         streak = checkInRepository.currentStreak(epochDay, settings),
+                        reviewWeekStartEpochDay = reviewWeekStart,
+                        lowValley = showLowValley,
+                        showWeeklyBackupReminder = settings.weeklyBackupReminderEnabled &&
+                            today.dayOfWeek == java.time.DayOfWeek.MONDAY,
                         isLoading = false,
                     )
                 }
@@ -128,6 +170,11 @@ class TodayViewModel @Inject constructor(
     }
 
     fun refresh() {
+        refresh.value++
+    }
+
+    fun handleLowValleyPrompt() {
+        presentedLowValleyKey = null
         refresh.value++
     }
 }

@@ -62,6 +62,14 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     var aiModel by remember { mutableStateOf("") }
     var aiApiKey by remember { mutableStateOf("") }
     var showBatteryGuide by remember { mutableStateOf(false) }
+    var importUri by remember { mutableStateOf<Uri?>(null) }
+
+    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let(viewModel::exportBackup)
+    }
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        importUri = uri
+    }
 
     LaunchedEffect(settings) {
         dayStartHour = settings.dayStartHour.toString()
@@ -91,6 +99,37 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     ) {
         item {
             Text(stringResource(R.string.tab_settings), style = MaterialTheme.typography.titleLarge)
+        }
+        item {
+            SettingsGroup {
+                Text(stringResource(R.string.backup_title), style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.backup_weekly_reminder))
+                    OutlinedButton(
+                        onClick = { viewModel.setWeeklyBackupReminder(!settings.weeklyBackupReminderEnabled) },
+                        shape = EvoloCorner.Control,
+                        border = BorderStroke(1.dp, EvoloTheme.colors.line),
+                    ) {
+                        Text(stringResource(if (settings.weeklyBackupReminderEnabled) R.string.enabled else R.string.enable))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { exportBackup.launch("evolo-backup.json") },
+                        shape = EvoloCorner.Control,
+                        border = BorderStroke(1.dp, EvoloTheme.colors.line),
+                    ) { Text(stringResource(R.string.backup_export)) }
+                    OutlinedButton(
+                        onClick = { importBackup.launch(arrayOf("application/json", "text/json")) },
+                        shape = EvoloCorner.Control,
+                        border = BorderStroke(1.dp, EvoloTheme.colors.line),
+                    ) { Text(stringResource(R.string.backup_import)) }
+                }
+            }
         }
         item {
             SettingsGroup {
@@ -245,6 +284,22 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             text = { Text(stringResource(R.string.battery_guide_path)) },
             confirmButton = {
                 TextButton(onClick = { showBatteryGuide = false }) { Text(stringResource(R.string.save)) }
+            },
+            containerColor = EvoloTheme.colors.surface,
+        )
+    }
+    importUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { importUri = null },
+            title = { Text(stringResource(R.string.backup_confirm_title)) },
+            text = { Text(stringResource(R.string.backup_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.importBackup(uri); importUri = null }) {
+                    Text(stringResource(R.string.backup_confirm_apply))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { importUri = null }) { Text(stringResource(R.string.cancel)) }
             },
             containerColor = EvoloTheme.colors.surface,
         )

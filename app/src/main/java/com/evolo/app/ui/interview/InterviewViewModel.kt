@@ -2,6 +2,7 @@ package com.evolo.app.ui.interview
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.SavedStateHandle
 import com.evolo.app.R
 import com.evolo.app.data.ai.AiChatMessage
 import com.evolo.app.data.ai.AiClient
@@ -69,10 +70,12 @@ data class InterviewUiState(
 
 @HiltViewModel
 class InterviewViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val settingsStore: SettingsStore,
     private val secretStore: SecretStore,
     private val aiClient: AiClient,
     private val adoptAiPlan: AdoptAiPlanUseCase,
+    private val taskRepository: com.evolo.app.data.repo.TaskRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(InterviewUiState(isLoading = true))
     val state: StateFlow<InterviewUiState> = _state
@@ -81,7 +84,16 @@ class InterviewViewModel @Inject constructor(
     private var questionsAsked = 0
 
     init {
-        requestReply()
+        val taskId = savedStateHandle.get<String>("lowValleyTaskId")?.toLongOrNull()
+        if (taskId == null || taskId == 0L) {
+            requestReply()
+        } else {
+            viewModelScope.launch {
+                val task = taskRepository.getById(taskId)
+                if (task != null) conversation[0] = AiChatMessage("user", Prompts.lowValleyStart(task.title))
+                requestReply()
+            }
+        }
     }
 
     fun updateInput(value: String) {

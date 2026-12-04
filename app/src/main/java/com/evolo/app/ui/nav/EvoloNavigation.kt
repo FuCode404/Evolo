@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -63,6 +65,8 @@ import com.evolo.app.ui.plan.PlanScreen
 import com.evolo.app.ui.reward.RewardScreen
 import com.evolo.app.ui.settings.SettingsScreen
 import com.evolo.app.ui.interview.InterviewScreen
+import com.evolo.app.ui.stats.StatsScreen
+import com.evolo.app.ui.review.ReviewScreen
 
 private val tabs = listOf(
     AppTab("today", R.string.tab_today, Icons.Outlined.Today, Icons.Filled.Today),
@@ -112,16 +116,23 @@ fun EvoloNavigation() {
             tabs.forEach { tab ->
                 composable(tab.route) {
                     when (tab.route) {
-                        "today" -> TodayScreen(onOpenPlan = { navController.navigateToTab("plan") })
-                        "plan" -> PlanScreen(onStartInterview = { navController.navigate("interview") })
+                        "today" -> TodayScreen(
+                            onOpenPlan = { navController.navigateToTab("plan") },
+                            onOpenReview = { weekStart -> navController.navigate("review/$weekStart") },
+                            onOpenInterview = { taskId -> navController.navigate("interview/$taskId") },
+                            onOpenSettings = { navController.navigateToTab("settings") },
+                        )
+                        "plan" -> PlanScreen(onStartInterview = { navController.navigate("interview/0") })
                         "reward" -> RewardScreen()
+                        "stats" -> StatsScreen(onOpenReview = { weekStart -> navController.navigate("review/$weekStart") })
                         "settings" -> SettingsScreen()
                         else -> ShellScreen(title = stringResource(tab.label))
                     }
                 }
             }
             composable(
-                route = "interview",
+                route = "interview/{lowValleyTaskId}",
+                arguments = listOf(navArgument("lowValleyTaskId") { type = NavType.StringType }),
                 enterTransition = {
                     fadeIn(Motion.Fade) + slideInVertically(
                         initialOffsetY = { secondaryPageOffset },
@@ -146,6 +157,15 @@ fun EvoloNavigation() {
                     onBack = { navController.popBackStack() },
                     onOpenSettings = { navController.navigate("settings") },
                     onAdopted = { navController.popBackStack() },
+                )
+            }
+            composable(
+                route = "review/{weekStart}",
+                arguments = listOf(navArgument("weekStart") { type = NavType.StringType }),
+            ) {
+                ReviewScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenSettings = { navController.navigate("settings") },
                 )
             }
         }

@@ -22,9 +22,21 @@ interface PointsLedgerDao {
     @Query("SELECT * FROM points_ledger WHERE epochDay = :epochDay ORDER BY createdAt, id")
     suspend fun getForDay(epochDay: Long): List<PointsLedgerEntity>
 
+    @Query("SELECT * FROM points_ledger ORDER BY createdAt, id")
+    suspend fun getAll(): List<PointsLedgerEntity>
+
+    @Query("SELECT * FROM points_ledger WHERE epochDay BETWEEN :fromEpochDay AND :toEpochDay ORDER BY epochDay, createdAt, id")
+    suspend fun getBetweenDays(fromEpochDay: Long, toEpochDay: Long): List<PointsLedgerEntity>
+
+    @Query("DELETE FROM points_ledger")
+    suspend fun deleteAll()
+
     @Query("SELECT * FROM points_ledger ORDER BY createdAt DESC, id DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<PointsLedgerEntity>>
 
     @Insert
     suspend fun insert(entry: PointsLedgerEntity): Long
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entries: List<PointsLedgerEntity>)
 }

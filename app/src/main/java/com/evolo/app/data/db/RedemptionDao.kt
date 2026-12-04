@@ -22,6 +22,15 @@ interface RedemptionDao {
     )
     fun observeHistory(): Flow<List<RedemptionHistoryEntry>>
 
+    @Query("SELECT * FROM redemptions ORDER BY redeemedAt, id")
+    suspend fun getAll(): List<RedemptionEntity>
+
+    @Query("DELETE FROM redemptions")
+    suspend fun deleteAll()
+
     @Insert
     suspend fun insert(redemption: RedemptionEntity): Long
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAll(redemptions: List<RedemptionEntity>)
 }

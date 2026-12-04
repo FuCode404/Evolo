@@ -30,6 +30,8 @@ class TaskRepository @Inject constructor(
 
     suspend fun getActive(): List<TaskEntity> = taskDao.getActive()
 
+    suspend fun getById(taskId: Long): TaskEntity? = taskDao.getById(taskId)
+
     suspend fun save(input: TaskInput): Long {
         val previousReminderTimes = taskDao.getActive().mapNotNull(TaskEntity::reminderTime)
         val title = input.title.trim()

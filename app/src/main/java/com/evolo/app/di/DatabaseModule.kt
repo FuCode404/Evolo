@@ -8,6 +8,8 @@ import com.evolo.app.data.db.PointsLedgerDao
 import com.evolo.app.data.db.RedemptionDao
 import com.evolo.app.data.db.RewardDao
 import com.evolo.app.data.db.TaskDao
+import com.evolo.app.data.db.MIGRATION_1_2
+import com.evolo.app.data.db.ReviewDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -22,6 +24,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): EvoloDatabase =
         Room.databaseBuilder(context, EvoloDatabase::class.java, "evolo.db")
+            .addMigrations(MIGRATION_1_2)
             .build()
 
     @Provides
@@ -38,4 +41,7 @@ object DatabaseModule {
 
     @Provides
     fun provideRedemptionDao(database: EvoloDatabase): RedemptionDao = database.redemptionDao()
+
+    @Provides
+    fun provideReviewDao(database: EvoloDatabase): ReviewDao = database.reviewDao()
 }

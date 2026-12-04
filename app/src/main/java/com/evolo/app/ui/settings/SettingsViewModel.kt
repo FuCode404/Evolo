@@ -2,6 +2,7 @@ package com.evolo.app.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.net.Uri
 import com.evolo.app.data.ai.AiClient
 import com.evolo.app.data.ai.AiClientException
 import com.evolo.app.data.ai.AiConfig
@@ -9,6 +10,7 @@ import com.evolo.app.data.ai.AiFailure
 import com.evolo.app.data.ai.SecretStore
 import com.evolo.app.data.settings.SettingsStore
 import com.evolo.app.data.settings.UserSettings
+import com.evolo.app.data.backup.BackupRepository
 import com.evolo.app.reminder.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -29,6 +31,7 @@ class SettingsViewModel @Inject constructor(
     private val reminderScheduler: ReminderScheduler,
     private val aiClient: AiClient,
     private val secretStore: SecretStore,
+    private val backupRepository: BackupRepository,
 ) : ViewModel() {
     private val _message = MutableStateFlow<Int?>(null)
     val message: StateFlow<Int?> = _message
@@ -102,6 +105,26 @@ class SettingsViewModel @Inject constructor(
                 _message.value = aiFailureMessage(error)
             }
         }
+    }
+
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            runCatching { backupRepository.exportTo(uri) }
+                .onSuccess { _message.value = com.evolo.app.R.string.backup_exported }
+                .onFailure { _message.value = com.evolo.app.R.string.backup_failed }
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            runCatching { backupRepository.importFrom(uri) }
+                .onSuccess { _message.value = com.evolo.app.R.string.backup_imported }
+                .onFailure { _message.value = com.evolo.app.R.string.backup_failed }
+        }
+    }
+
+    fun setWeeklyBackupReminder(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setWeeklyBackupReminderEnabled(enabled) }
     }
 
     private fun aiFailureMessage(error: Throwable): Int = when ((error as? AiClientException)?.failure) {

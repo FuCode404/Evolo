@@ -63,6 +63,9 @@ import java.time.format.DateTimeFormatter
 fun TodayScreen(
     viewModel: TodayViewModel = hiltViewModel(),
     onOpenPlan: () -> Unit,
+    onOpenReview: (Long) -> Unit,
+    onOpenInterview: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val state by viewModel.state.collectAsState()
     val message by viewModel.message.collectAsState()
@@ -110,6 +113,41 @@ fun TodayScreen(
                             Text(stringResource(R.string.days_unit), style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
                         }
                     }
+                }
+            }
+            state.lowValley?.let { candidate ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = EvoloCorner.Card,
+                    colors = CardDefaults.cardColors(containerColor = EvoloTheme.colors.surfaceHigh),
+                    border = BorderStroke(1.dp, EvoloTheme.colors.line),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text(stringResource(R.string.low_valley_title), style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            stringResource(R.string.low_valley_body, candidate.title),
+                            color = EvoloTheme.colors.inkSecondary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                viewModel.handleLowValleyPrompt()
+                                onOpenInterview(candidate.taskId)
+                            }) { Text(stringResource(R.string.low_valley_chat)) }
+                            TextButton(onClick = viewModel::handleLowValleyPrompt) {
+                                Text(stringResource(R.string.low_valley_dismiss))
+                            }
+                        }
+                    }
+                }
+            }
+            state.reviewWeekStartEpochDay?.let { weekStart ->
+                TextButton(onClick = { onOpenReview(weekStart) }) {
+                    Text(stringResource(R.string.review_last_week))
+                }
+            }
+            if (state.showWeeklyBackupReminder) {
+                TextButton(onClick = onOpenSettings) {
+                    Text(stringResource(R.string.backup_monday_prompt))
                 }
             }
             Spacer(Modifier.height(24.dp))

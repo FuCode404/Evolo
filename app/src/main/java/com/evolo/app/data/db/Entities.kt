@@ -1,20 +1,25 @@
 package com.evolo.app.data.db
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
+@Serializable
 enum class ScheduleType {
     DAILY,
     WEEKDAYS,
 }
 
+@Serializable
 enum class CheckInStatus {
     DONE,
     LEAVE,
 }
 
+@Serializable
 enum class LedgerReason {
     TASK_DONE,
     DAY_BONUS,
@@ -23,6 +28,7 @@ enum class LedgerReason {
     REVOKE,
 }
 
+@Serializable
 @Entity(
     tableName = "tasks",
     indices = [Index("archived"), Index("sortOrder")],
@@ -42,6 +48,7 @@ data class TaskEntity(
     val createdAt: Long,
 )
 
+@Serializable
 @Entity(
     tableName = "check_ins",
     foreignKeys = [
@@ -67,6 +74,7 @@ data class CheckInEntity(
     val createdAt: Long,
 )
 
+@Serializable
 @Entity(
     tableName = "points_ledger",
     indices = [Index("epochDay"), Index("reason")],
@@ -80,6 +88,7 @@ data class PointsLedgerEntity(
     val createdAt: Long,
 )
 
+@Serializable
 @Entity(tableName = "rewards", indices = [Index("active")])
 data class RewardEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -90,6 +99,7 @@ data class RewardEntity(
     val createdAt: Long,
 )
 
+@Serializable
 @Entity(
     tableName = "redemptions",
     foreignKeys = [
@@ -107,4 +117,51 @@ data class RedemptionEntity(
     val rewardId: Long,
     val cost: Int,
     val redeemedAt: Long,
+)
+
+@Serializable
+enum class ReviewStatus {
+    PENDING,
+    APPLIED,
+}
+
+@Serializable
+@Entity(
+    tableName = "weekly_reviews",
+    indices = [Index(value = ["weekStartEpochDay"], unique = true)],
+)
+data class WeeklyReviewEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val weekStartEpochDay: Long,
+    val overallRate: Double,
+    val summary: String,
+    val encouragement: String,
+    @ColumnInfo(defaultValue = "'PENDING'") val status: ReviewStatus = ReviewStatus.PENDING,
+    val createdAt: Long,
+)
+
+@Serializable
+@Entity(
+    tableName = "review_adjustments",
+    foreignKeys = [
+        ForeignKey(
+            entity = WeeklyReviewEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["reviewId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("reviewId"), Index("taskId")],
+)
+data class ReviewAdjustmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val reviewId: Long,
+    val taskId: Long,
+    val taskTitle: String,
+    val action: String,
+    val currentValue: Int,
+    val newValue: Int,
+    val reason: String,
+    @ColumnInfo(defaultValue = "0") val selected: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val applied: Boolean = false,
 )

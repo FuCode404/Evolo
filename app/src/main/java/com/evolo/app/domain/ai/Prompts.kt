@@ -12,4 +12,7 @@ object Prompts {
     """.trimIndent()
 
     const val START = "开始访谈，请先提出第一个问题。"
+
+    fun lowValleyStart(taskTitle: String) =
+        "我最近没能坚持“$taskTitle”，想一起找找原因，并制定一个轻松一些的计划。请先了解我遇到的困难。"
 }

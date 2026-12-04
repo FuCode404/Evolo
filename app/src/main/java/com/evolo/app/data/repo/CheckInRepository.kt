@@ -37,6 +37,9 @@ class CheckInRepository @Inject constructor(
     fun observeForDay(epochDay: Long): Flow<List<CheckInEntity>> =
         checkInDao.observeForDay(epochDay)
 
+    suspend fun getBetweenDays(fromEpochDay: Long, toEpochDay: Long): List<CheckInEntity> =
+        checkInDao.getBetweenDays(fromEpochDay, toEpochDay)
+
     suspend fun setDone(
         taskId: Long,
         epochDay: Long,

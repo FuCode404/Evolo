@@ -17,11 +17,17 @@ interface TaskDao {
     @Query("SELECT * FROM tasks ORDER BY createdAt, id")
     suspend fun getAll(): List<TaskEntity>
 
+    @Query("DELETE FROM tasks")
+    suspend fun deleteAll()
+
     @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
     suspend fun getById(taskId: Long): TaskEntity?
 
     @Insert
     suspend fun insert(task: TaskEntity): Long
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAll(tasks: List<TaskEntity>)
 
     @Update
     suspend fun update(task: TaskEntity)

@@ -2,7 +2,9 @@ package com.evolo.app.data.settings
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -22,6 +24,9 @@ data class UserSettings(
     val reminderTimes: List<String> = emptyList(),
     val aiBaseUrl: String = "https://api.deepseek.com",
     val aiModel: String = "",
+    val lowValleyShownTaskId: Long? = null,
+    val lowValleyShownSecondMissDay: Long? = null,
+    val weeklyBackupReminderEnabled: Boolean = false,
 )
 
 @Singleton
@@ -35,6 +40,9 @@ class SettingsStore @Inject constructor(
         val reminderTimes = stringPreferencesKey("reminder_times")
         val aiBaseUrl = stringPreferencesKey("ai_base_url")
         val aiModel = stringPreferencesKey("ai_model")
+        val lowValleyShownTaskId = longPreferencesKey("low_valley_shown_task_id")
+        val lowValleyShownSecondMissDay = longPreferencesKey("low_valley_shown_second_miss_day")
+        val weeklyBackupReminderEnabled = booleanPreferencesKey("weekly_backup_reminder_enabled")
     }
 
     val settings: Flow<UserSettings> = context.evoloSettingsDataStore.data.map { preferences ->
@@ -51,6 +59,9 @@ class SettingsStore @Inject constructor(
                 .take(2),
             aiBaseUrl = preferences[Keys.aiBaseUrl] ?: "https://api.deepseek.com",
             aiModel = preferences[Keys.aiModel].orEmpty(),
+            lowValleyShownTaskId = preferences[Keys.lowValleyShownTaskId],
+            lowValleyShownSecondMissDay = preferences[Keys.lowValleyShownSecondMissDay],
+            weeklyBackupReminderEnabled = preferences[Keys.weeklyBackupReminderEnabled] ?: false,
         )
     }
 
@@ -85,5 +96,16 @@ class SettingsStore @Inject constructor(
             it[Keys.aiBaseUrl] = baseUrl.trim().trimEnd('/')
             it[Keys.aiModel] = model.trim()
         }
+    }
+
+    suspend fun markLowValleyPrompt(taskId: Long, secondMissEpochDay: Long) {
+        context.evoloSettingsDataStore.edit {
+            it[Keys.lowValleyShownTaskId] = taskId
+            it[Keys.lowValleyShownSecondMissDay] = secondMissEpochDay
+        }
+    }
+
+    suspend fun setWeeklyBackupReminderEnabled(enabled: Boolean) {
+        context.evoloSettingsDataStore.edit { it[Keys.weeklyBackupReminderEnabled] = enabled }
     }
 }
