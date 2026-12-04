@@ -55,6 +55,10 @@ import com.evolo.app.R
 import com.evolo.app.ui.theme.EvoloTheme
 import com.evolo.app.ui.theme.Motion
 import com.evolo.app.ui.theme.pressScale
+import com.evolo.app.ui.today.TodayScreen
+import com.evolo.app.ui.plan.PlanScreen
+import com.evolo.app.ui.reward.RewardScreen
+import com.evolo.app.ui.settings.SettingsScreen
 
 private val tabs = listOf(
     AppTab("today", R.string.tab_today, Icons.Outlined.Today, Icons.Filled.Today),
@@ -108,7 +112,13 @@ fun EvoloNavigation() {
         ) {
             tabs.forEach { tab ->
                 composable(tab.route) {
-                    ShellScreen(title = stringResource(tab.label))
+                    when (tab.route) {
+                        "today" -> TodayScreen(onOpenPlan = { navController.navigate("plan") })
+                        "plan" -> PlanScreen()
+                        "reward" -> RewardScreen()
+                        "settings" -> SettingsScreen()
+                        else -> ShellScreen(title = stringResource(tab.label))
+                    }
                 }
             }
         }
