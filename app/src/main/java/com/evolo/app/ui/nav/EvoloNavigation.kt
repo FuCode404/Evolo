@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -85,15 +86,7 @@ fun EvoloNavigation() {
         containerColor = EvoloTheme.colors.background,
         bottomBar = {
             if (tabs.any { it.route == currentRoute }) {
-                EvoloBottomBar(currentRoute) { route ->
-                    navController.navigate(route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
+                EvoloBottomBar(currentRoute) { route -> navController.navigateToTab(route) }
             }
         },
     ) { innerPadding ->
@@ -119,7 +112,7 @@ fun EvoloNavigation() {
             tabs.forEach { tab ->
                 composable(tab.route) {
                     when (tab.route) {
-                        "today" -> TodayScreen(onOpenPlan = { navController.navigate("plan") })
+                        "today" -> TodayScreen(onOpenPlan = { navController.navigateToTab("plan") })
                         "plan" -> PlanScreen(onStartInterview = { navController.navigate("interview") })
                         "reward" -> RewardScreen()
                         "settings" -> SettingsScreen()
@@ -156,6 +149,15 @@ fun EvoloNavigation() {
                 )
             }
         }
+    }
+}
+
+private fun NavHostController.navigateToTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) {
+            saveState = false
+        }
+        launchSingleTop = true
     }
 }
 
