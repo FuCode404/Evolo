@@ -56,6 +56,13 @@ class WeeklyStatsCalculatorTest {
     }
 
     @Test
+    fun `weekly chart omits weeks with no scheduled tasks`() {
+        assertEquals(null, WeeklyStatsCalculator.completionRateOrNull(0, 0))
+        assertEquals(0f, WeeklyStatsCalculator.completionRateOrNull(4, 0))
+        assertEquals(1f, WeeklyStatsCalculator.completionRateOrNull(4, 4))
+    }
+
+    @Test
     fun `formats only the contracted review statistics`() {
         val stats = WeeklyStatsCalculator.calculate(
             weekStart,

@@ -59,13 +59,9 @@ import androidx.compose.foundation.layout.imePadding
 fun InterviewScreen(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
-    onAdopted: () -> Unit,
     viewModel: InterviewViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    LaunchedEffect(state.adopted) {
-        if (state.adopted) onAdopted()
-    }
 
     Column(
         modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),

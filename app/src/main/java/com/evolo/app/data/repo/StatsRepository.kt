@@ -14,7 +14,7 @@ import javax.inject.Singleton
 
 data class WeekChartPoint(
     val weekStartEpochDay: Long,
-    val completionRate: Float,
+    val completionRate: Float?,
 )
 
 data class StatsSnapshot(
@@ -49,7 +49,7 @@ class StatsRepository @Inject constructor(
             )
             val scheduled = daily.sumOf(DayStats::scheduledTasks)
             val completed = daily.sumOf(DayStats::completedTasks)
-            WeekChartPoint(from, if (scheduled == 0) 0f else completed.toFloat() / scheduled)
+            WeekChartPoint(from, WeeklyStatsCalculator.completionRateOrNull(scheduled, completed))
         }
         return StatsSnapshot(days = days, weeks = weeks, todayEpochDay = today)
     }

@@ -3,6 +3,8 @@ package com.evolo.app.ui.interview
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.SavedStateHandle
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.Serializable
 import com.evolo.app.R
 import com.evolo.app.data.ai.AiChatMessage
@@ -41,6 +43,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 @Serializable
 data class InterviewMessage(
@@ -110,6 +113,7 @@ data class InterviewDraft(
 @HiltViewModel
 class InterviewViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
+    @ApplicationContext private val context: Context,
     private val settingsStore: SettingsStore,
     private val secretStore: SecretStore,
     private val aiClient: AiClient,
@@ -181,6 +185,40 @@ class InterviewViewModel @Inject constructor(
         draftPersistenceJob?.cancelAndJoin()
         draftPersistenceJob = null
         settingsStore.setAiInterviewDraft(null)
+    }
+
+    private suspend fun completeAdoption() {
+        val text = context.getString(R.string.ai_plan_adopted_continue)
+        val acknowledgement = buildJsonObject {
+            put("type", "status")
+            put("text", text)
+        }.toString()
+        conversation += AiChatMessage("assistant", acknowledgement)
+        val message = InterviewMessage(
+            id = nextMessageId++,
+            isUser = false,
+            text = text,
+        )
+        val updated = _state.value.copy(
+            isAdopting = false,
+            adopted = false,
+            errorMessage = null,
+            preview = null,
+            messages = _state.value.messages + message,
+        )
+        _state.value = updated
+        saveDraftNow(updated)
+    }
+
+    private suspend fun saveDraftNow(current: InterviewUiState) {
+        if (!draftPersistenceEnabled || conversation.isEmpty()) return
+        val draft = InterviewDraft(
+            messages = conversation.toList().takeLast(MAX_SAVED_MESSAGES),
+            state = current.copy(adopted = false, isAdopting = false),
+            nextMessageId = nextMessageId,
+            questionsAsked = questionsAsked,
+        )
+        settingsStore.setAiInterviewDraft(draftJson.encodeToString(draft))
     }
 
     fun startNewConversation() {
@@ -272,8 +310,7 @@ class InterviewViewModel @Inject constructor(
             viewModelScope.launch {
                 try {
                     applyTaskUpdates(updates)
-                    clearSavedDraft()
-                    _state.value = _state.value.copy(isAdopting = false, adopted = true)
+                    completeAdoption()
                 } catch (_: Exception) {
                     _state.value = _state.value.copy(isAdopting = false, errorMessage = R.string.ai_plan_invalid)
                 }
@@ -311,8 +348,7 @@ class InterviewViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 adoptAiPlan(proposed, proposed.tasks.indices.toSet())
-                clearSavedDraft()
-                _state.value = _state.value.copy(isAdopting = false, adopted = true)
+                completeAdoption()
             } catch (_: Exception) {
                     _state.value = _state.value.copy(isAdopting = false, errorMessage = R.string.ai_plan_invalid)
             }

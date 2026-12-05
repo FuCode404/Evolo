@@ -44,6 +44,11 @@ data class WeekStats(
 )
 
 object WeeklyStatsCalculator {
+    fun completionRateOrNull(scheduledTasks: Int, completedTasks: Int): Float? {
+        require(scheduledTasks >= 0 && completedTasks in 0..scheduledTasks)
+        return if (scheduledTasks == 0) null else completedTasks.toFloat() / scheduledTasks
+    }
+
     fun previousWeekStart(todayEpochDay: Long): Long =
         LocalDate.ofEpochDay(todayEpochDay)
             .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))

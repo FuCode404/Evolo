@@ -142,6 +142,7 @@
     <string name="stats_title">统计</string>
     <string name="stats_heatmap">近半年</string>
     <string name="stats_weekly">每周完成率</string>
+    <string name="stats_weekly_no_data">暂无可统计的周数据</string>
     <string name="stats_no_schedule">当天没有安排任务</string>
     <string name="stats_day_detail">%1$d月%2$d日 · %3$d / %4$d</string>
     <string name="stats_retry">统计暂时无法加载</string>
@@ -169,6 +170,7 @@
     <string name="not_set">未设置</string>
     <string name="ai_apply_task_updates">应用所选调整</string>
     <string name="ai_new_conversation">新对话</string>
+    <string name="ai_plan_adopted_continue">已保存到计划。可以继续在这里调整任务。</string>
     <string name="reminder_status_title">提醒状态</string>
     <string name="reminder_status_ready">已就绪</string>
     <string name="reminder_status_notifications_off">通知权限未开启</string>

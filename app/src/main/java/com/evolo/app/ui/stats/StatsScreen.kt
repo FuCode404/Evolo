@@ -79,7 +79,12 @@ fun StatsScreen(
                 Column {
                     Text(stringResource(R.string.stats_weekly), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    WeeklyChart(snapshot.weeks.map { it.completionRate })
+                    val rates = snapshot.weeks.map { it.completionRate }
+                    if (rates.any { it != null }) {
+                        WeeklyChart(rates)
+                    } else {
+                        Text(stringResource(R.string.stats_weekly_no_data), color = EvoloTheme.colors.inkSecondary)
+                    }
                 }
             }
             item {
@@ -95,7 +100,7 @@ fun StatsScreen(
 }
 
 @Composable
-private fun WeeklyChart(values: List<Float>) {
+private fun WeeklyChart(values: List<Float?>) {
     val ink = EvoloTheme.colors.ink
     val line = EvoloTheme.colors.line
     Canvas(modifier = Modifier.fillMaxWidth().height(148.dp).padding(horizontal = 4.dp, vertical = 8.dp)) {
@@ -106,15 +111,22 @@ private fun WeeklyChart(values: List<Float>) {
             val y = inset + height * step / 4f
             drawLine(line, Offset(inset, y), Offset(size.width - inset, y), strokeWidth = 1.dp.toPx())
         }
-        if (values.size > 1) {
-            val path = Path()
-            values.forEachIndexed { index, value ->
-                val x = inset + width * index / (values.size - 1)
-                val y = inset + height * (1f - value.coerceIn(0f, 1f))
-                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                drawCircle(ink, radius = 2.5.dp.toPx(), center = Offset(x, y))
+        val points = values.mapIndexedNotNull { index, value ->
+            value?.let {
+                val x = inset + width * index / (values.size - 1).coerceAtLeast(1)
+                val y = inset + height * (1f - it.coerceIn(0f, 1f))
+                index to Offset(x, y)
             }
-            drawPath(path, ink, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+        }
+        points.forEach { (_, point) -> drawCircle(ink, radius = 2.5.dp.toPx(), center = point) }
+        points.zipWithNext().forEach { (previous, current) ->
+            if (current.first == previous.first + 1) {
+                val path = Path().apply {
+                    moveTo(previous.second.x, previous.second.y)
+                    lineTo(current.second.x, current.second.y)
+                }
+                drawPath(path, ink, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            }
         }
     }
 }

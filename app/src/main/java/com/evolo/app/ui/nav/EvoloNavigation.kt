@@ -162,7 +162,6 @@ fun EvoloNavigation() {
                 InterviewScreen(
                     onBack = { navController.popBackStack() },
                     onOpenSettings = { navController.navigate("settings") },
-                    onAdopted = { navController.popBackStack() },
                 )
             }
             composable(
