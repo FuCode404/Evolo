@@ -1,6 +1,7 @@
 package com.evolo.app.domain.ai
 
 import com.evolo.app.data.db.ScheduleType
+import com.evolo.app.data.db.TaskEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -44,6 +45,29 @@ class InterviewResponseParserTest {
         }
         assertThrows(Exception::class.java) {
             InterviewResponseParser.parse("不是 JSON")
+        }
+    }
+
+    @Test
+    fun `maps reminder update to current task context and rejects unknown tasks`() {
+        val existingTask = TaskEntity(
+            id = 8,
+            title = "晨间阅读",
+            reminderTime = "07:00",
+            createdAt = 1,
+        )
+        val raw = """{"type":"updates","summary":"将提醒推迟十五分钟","updates":[{"taskId":8,"reminderTime":"07:15"}]}"""
+
+        val reply = InterviewResponseParser.parse(raw, listOf(existingTask)) as InterviewReply.Updates
+
+        assertEquals("晨间阅读", reply.value.updates.single().taskTitle)
+        assertEquals("07:00", reply.value.updates.single().oldReminderTime)
+        assertEquals("07:15", reply.value.updates.single().newReminderTime)
+        assertThrows(IllegalArgumentException::class.java) {
+            InterviewResponseParser.parse(
+                """{"type":"updates","summary":"修改提醒","updates":[{"taskId":99,"reminderTime":"07:15"}]}""",
+                listOf(existingTask),
+            )
         }
     }
 }

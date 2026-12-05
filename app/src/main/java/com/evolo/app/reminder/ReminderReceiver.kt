@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -43,6 +44,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 val pendingCount = if (isTest) 0 else pendingTaskCount()
                 if (isTest || pendingCount > 0) showNotification(appContext, pendingCount, isTest)
                 reminderScheduler.scheduleNext()
+            } catch (error: Exception) {
+                Log.e(TAG, "Could not deliver or reschedule a reminder", error)
             } finally {
                 pendingResult.finish()
             }
@@ -103,6 +106,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private const val TAG = "EvoloReminder"
         const val CHANNEL_ID = "daily_reminders"
         const val NOTIFICATION_ID = 701
     }

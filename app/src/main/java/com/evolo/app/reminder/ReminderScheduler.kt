@@ -27,9 +27,21 @@ class ReminderScheduler @Inject constructor(
 
     suspend fun scheduleNext() {
         val settings = settingsStore.get()
+        val allTaskTimes = taskDao.getAll().mapNotNull { it.reminderTime }
         val taskTimes = taskDao.getActive().mapNotNull { it.reminderTime }
-        val times = (settings.reminderTimes + taskTimes).distinct().sorted().take(2)
+        val times = ReminderScheduleRules.select(settings.reminderTimes, taskTimes)
+        (settings.reminderTimes + allTaskTimes).distinct().forEach(::cancelTime)
+        if (!canScheduleExactAlarms()) return
         times.forEach { scheduleTime(it, nextTrigger(it)) }
+    }
+
+    fun canScheduleExactAlarms(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+
+    suspend fun configuredReminderTimes(): List<String> {
+        val settings = settingsStore.get()
+        val taskTimes = taskDao.getActive().mapNotNull { it.reminderTime }
+        return ReminderScheduleRules.select(settings.reminderTimes, taskTimes)
     }
 
     suspend fun replaceSchedule(previousTimes: Collection<String>) {
@@ -38,7 +50,7 @@ class ReminderScheduler @Inject constructor(
     }
 
     fun scheduleTest() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+        if (!canScheduleExactAlarms()) {
             throw SecurityException("Exact alarm permission is not granted")
         }
         val intent = Intent(context, ReminderReceiver::class.java)
@@ -67,9 +79,7 @@ class ReminderScheduler @Inject constructor(
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            return
-        }
+        check(canScheduleExactAlarms())
         alarmManager.setExactAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
             triggerAt.toEpochMilli(),
@@ -107,4 +117,9 @@ class ReminderScheduler @Inject constructor(
         const val TEST_REQUEST_CODE = 0xE701
         const val TEST_DELAY_MILLIS = 60_000L
     }
+}
+
+internal object ReminderScheduleRules {
+    fun select(settingsTimes: Collection<String>, taskTimes: Collection<String>): List<String> =
+        (settingsTimes + taskTimes).map(String::trim).filter(String::isNotEmpty).distinct().sorted().take(2)
 }

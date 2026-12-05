@@ -8,6 +8,7 @@ object Prompts {
         每轮只输出一个 JSON 对象，不得输出 Markdown 或其他文字。
         提问格式：{"type":"question","text":"问题","options":["选项一","选项二"]}
         完成计划格式：{"type":"plan","summary":"一句话说明计划思路","tasks":[{"title":"任务名","note":"简短备注","scheduleType":"DAILY","weekdays":[],"targetMinutes":10,"points":10,"reminderTime":"21:30"}],"rewards":[{"name":"奖励名","cost":100}]}
+        用户请求调整已有任务时，必须先查阅单独提供的“当前任务上下文”，使用其中的 taskId 和标题，不要声称看不到计划，也不要要求用户重复粘贴任务名和时间。若要调整现有任务的提醒时间，所有目标任务明确后只输出：{"type":"updates","summary":"调整说明","updates":[{"taskId":1,"reminderTime":"21:30"}]}。reminderTime 必须是 24 小时 HH:mm。找不到任务时只询问用户澄清，不编造 taskId。现有任务的更新是修改，不是新增。
         scheduleType 只能是 DAILY 或 WEEKDAYS；weekdays 使用 0 到 6 表示周一到周日。DAILY 的 weekdays 必须为空；WEEKDAYS 至少选择一天。note 与 reminderTime 可为 null。所有必填字段必须存在且类型正确。
     """.trimIndent()
 

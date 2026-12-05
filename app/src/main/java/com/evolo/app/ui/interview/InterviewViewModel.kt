@@ -11,6 +11,8 @@ import com.evolo.app.data.ai.AiConfig
 import com.evolo.app.data.ai.AiFailure
 import com.evolo.app.data.ai.SecretStore
 import com.evolo.app.data.repo.AdoptAiPlanUseCase
+import com.evolo.app.data.repo.ApplyAiTaskUpdatesUseCase
+import com.evolo.app.data.db.TaskEntity
 import com.evolo.app.data.settings.SettingsStore
 import com.evolo.app.data.db.ScheduleType
 import com.evolo.app.domain.ai.Prompts
@@ -20,12 +22,17 @@ import com.evolo.app.domain.ai.ProposedPlan
 import com.evolo.app.domain.ai.ProposedReward
 import com.evolo.app.domain.ai.ProposedTask
 import com.evolo.app.domain.ai.ValidatedPlan
+import com.evolo.app.domain.ai.ValidatedTaskUpdate
+import com.evolo.app.domain.ai.ValidatedTaskUpdates
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 data class InterviewMessage(
     val id: Int,
@@ -56,6 +63,15 @@ data class InterviewPlanPreview(
     val tasks: List<EditablePlanTask>,
     val rewards: List<EditablePlanReward>,
     val needsFirstWeekLimitNotice: Boolean,
+    val updates: List<EditableTaskUpdate> = emptyList(),
+)
+
+data class EditableTaskUpdate(
+    val taskId: Long,
+    val title: String,
+    val oldReminderTime: String?,
+    val reminderTime: String,
+    val selected: Boolean = true,
 )
 
 data class InterviewUiState(
@@ -76,12 +92,14 @@ class InterviewViewModel @Inject constructor(
     private val aiClient: AiClient,
     private val adoptAiPlan: AdoptAiPlanUseCase,
     private val taskRepository: com.evolo.app.data.repo.TaskRepository,
+    private val applyTaskUpdates: ApplyAiTaskUpdatesUseCase,
 ) : ViewModel() {
     private val _state = MutableStateFlow(InterviewUiState())
     val state: StateFlow<InterviewUiState> = _state
     private val conversation = mutableListOf(AiChatMessage("user", Prompts.START))
     private var nextMessageId = 0
     private var questionsAsked = 0
+    private var currentTasks: List<TaskEntity> = emptyList()
 
     init {
         val taskId = savedStateHandle.get<String>("lowValleyTaskId")?.toLongOrNull()
@@ -144,10 +162,36 @@ class InterviewViewModel @Inject constructor(
     fun setRewardCost(index: Int, value: String) = updateReward(index) {
         it.copy(cost = value.filter(Char::isDigit).take(6))
     }
+    fun setTaskUpdateSelected(index: Int, selected: Boolean) = updateTaskUpdate(index) { it.copy(selected = selected) }
+    fun setTaskUpdateTime(index: Int, value: String) = updateTaskUpdate(index) {
+        it.copy(reminderTime = value.filter { character -> character.isDigit() || character == ':' }.take(5))
+    }
 
     fun adopt() {
         val preview = _state.value.preview ?: return
         if (_state.value.isAdopting) return
+        if (preview.updates.isNotEmpty()) {
+            val updates = runCatching {
+                val selected = preview.updates.filter(EditableTaskUpdate::selected).map { update ->
+                    require(update.reminderTime.matches(Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")))
+                    currentTasks.first { it.id == update.taskId }.let { task ->
+                        ValidatedTaskUpdate(task.id, task.title, task.reminderTime, update.reminderTime)
+                    }
+                }
+                require(selected.isNotEmpty())
+                ValidatedTaskUpdates(preview.summary, selected)
+            }.getOrElse {
+                _state.value = _state.value.copy(errorMessage = R.string.ai_plan_invalid)
+                return
+            }
+            _state.value = _state.value.copy(isAdopting = true, errorMessage = null)
+            viewModelScope.launch {
+                runCatching { applyTaskUpdates(updates) }
+                    .onSuccess { _state.value = _state.value.copy(isAdopting = false, adopted = true) }
+                    .onFailure { _state.value = _state.value.copy(isAdopting = false, errorMessage = R.string.ai_plan_invalid) }
+            }
+            return
+        }
         val proposed = runCatching {
             ProposedPlan(
                 summary = preview.summary,
@@ -207,6 +251,17 @@ class InterviewViewModel @Inject constructor(
         )
     }
 
+    private fun updateTaskUpdate(index: Int, transform: (EditableTaskUpdate) -> EditableTaskUpdate) {
+        val preview = _state.value.preview ?: return
+        if (index !in preview.updates.indices) return
+        _state.value = _state.value.copy(
+            preview = preview.copy(updates = preview.updates.toMutableList().apply {
+                this[index] = transform(this[index])
+            }),
+            errorMessage = null,
+        )
+    }
+
     private fun requestReply() {
         if (_state.value.isLoading || _state.value.preview != null) return
         _state.value = _state.value.copy(isLoading = true, errorMessage = null)
@@ -214,15 +269,19 @@ class InterviewViewModel @Inject constructor(
             try {
                 val settings = settingsStore.get()
                 val key = secretStore.read() ?: throw AiClientException(AiFailure.CONFIGURATION)
+                currentTasks = taskRepository.getActive()
                 val config = AiConfig(settings.aiBaseUrl, settings.aiModel, key)
                 val raw = aiClient.completeJson(
                     config,
-                    listOf(AiChatMessage("system", Prompts.SYSTEM)) + conversation,
+                    listOf(
+                        AiChatMessage("system", Prompts.SYSTEM),
+                        AiChatMessage("system", currentTasksPrompt()),
+                    ) + conversation,
                 ) { response ->
-                    val reply = InterviewResponseParser.parse(response)
+                    val reply = InterviewResponseParser.parse(response, currentTasks)
                     require(reply !is InterviewReply.Question || questionsAsked < MAX_QUESTIONS)
                 }
-                val reply = InterviewResponseParser.parse(raw)
+                val reply = InterviewResponseParser.parse(raw, currentTasks)
                 conversation += AiChatMessage("assistant", raw)
                 when (reply) {
                     is InterviewReply.Question -> {
@@ -238,6 +297,9 @@ class InterviewViewModel @Inject constructor(
                         )
                     }
                     is InterviewReply.Plan -> {
+                        _state.value = _state.value.copy(isLoading = false, preview = reply.value.toPreview())
+                    }
+                    is InterviewReply.Updates -> {
                         _state.value = _state.value.copy(isLoading = false, preview = reply.value.toPreview())
                     }
                 }
@@ -269,6 +331,38 @@ class InterviewViewModel @Inject constructor(
         rewards = rewards.map { EditablePlanReward(it.name, it.cost.toString()) },
         needsFirstWeekLimitNotice = needsFirstWeekLimitNotice,
     )
+
+    private fun ValidatedTaskUpdates.toPreview() = InterviewPlanPreview(
+        summary = summary,
+        tasks = emptyList(),
+        rewards = emptyList(),
+        needsFirstWeekLimitNotice = false,
+        updates = updates.map { update ->
+            EditableTaskUpdate(
+                taskId = update.taskId,
+                title = update.taskTitle,
+                oldReminderTime = update.oldReminderTime,
+                reminderTime = update.newReminderTime,
+            )
+        },
+    )
+
+    private fun currentTasksPrompt(): String {
+        val taskJson = buildJsonArray {
+            currentTasks.forEach { task ->
+                add(buildJsonObject {
+                    put("taskId", task.id)
+                    put("title", task.title)
+                    put("scheduleType", task.scheduleType.name)
+                    put("weekdays", task.weekdayMask)
+                    task.targetMinutes?.let { put("targetMinutes", it) }
+                    put("points", task.points)
+                    task.reminderTime?.let { put("reminderTime", it) }
+                })
+            }
+        }
+        return "当前任务上下文 JSON：$taskJson。用户要求调整已有任务时，直接使用这里的任务名称、taskId 和提醒时间；不要声称看不到，也不要让用户重复提供。只有匹配不到目标任务时才追问。"
+    }
 
     private fun aiFailureMessage(error: Throwable): Int = when ((error as? AiClientException)?.failure) {
         AiFailure.CONFIGURATION -> R.string.ai_config_required

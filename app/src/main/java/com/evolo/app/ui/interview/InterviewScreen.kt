@@ -215,6 +215,12 @@ private fun ColumnScope.PlanPreviewContent(
         if (preview.needsFirstWeekLimitNotice) {
             item { Text(stringResource(R.string.ai_plan_first_week_limit), color = EvoloTheme.colors.inkSecondary) }
         }
+        if (preview.updates.isNotEmpty()) {
+            item { Text(stringResource(R.string.ai_existing_task_changes), style = MaterialTheme.typography.titleMedium) }
+            itemsIndexed(preview.updates, key = { _, update -> "task_update_${update.taskId}" }) { index, update ->
+                ExistingTaskUpdateCard(update, index, viewModel)
+            }
+        }
         itemsIndexed(preview.tasks, key = { index, _ -> "plan_task_$index" }) { index, task ->
             PlanTaskEditor(task, index, viewModel)
         }
@@ -231,14 +237,56 @@ private fun ColumnScope.PlanPreviewContent(
         onClick = viewModel::adopt,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).pressScale(interactionSource),
         interactionSource = interactionSource,
-        enabled = !state.isAdopting && preview.tasks.any(EditablePlanTask::selected),
+        enabled = !state.isAdopting && (preview.tasks.any(EditablePlanTask::selected) || preview.updates.any(EditableTaskUpdate::selected)),
         shape = EvoloCorner.Control,
         colors = ButtonDefaults.buttonColors(
             containerColor = EvoloTheme.colors.ink,
             contentColor = EvoloTheme.colors.background,
         ),
     ) {
-        Text(stringResource(if (state.isAdopting) R.string.ai_plan_adopting else R.string.ai_plan_adopt))
+        Text(stringResource(if (state.isAdopting) R.string.ai_plan_adopting else if (preview.updates.isNotEmpty()) R.string.ai_apply_task_updates else R.string.ai_plan_adopt))
+    }
+}
+
+@Composable
+private fun ExistingTaskUpdateCard(update: EditableTaskUpdate, index: Int, viewModel: InterviewViewModel) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = EvoloCorner.Card,
+        colors = CardDefaults.cardColors(containerColor = EvoloTheme.colors.surface),
+        border = BorderStroke(1.dp, EvoloTheme.colors.line),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val interactionSource = rememberPressScaleInteractionSource()
+            Checkbox(
+                checked = update.selected,
+                onCheckedChange = { viewModel.setTaskUpdateSelected(index, it) },
+                modifier = Modifier.pressScale(interactionSource),
+                interactionSource = interactionSource,
+                colors = CheckboxDefaults.colors(
+                    checkedColor = EvoloTheme.colors.ink,
+                    uncheckedColor = EvoloTheme.colors.inkSecondary,
+                    checkmarkColor = EvoloTheme.colors.background,
+                ),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(update.title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.ai_reminder_change, update.oldReminderTime ?: stringResource(R.string.not_set), update.reminderTime),
+                    color = EvoloTheme.colors.inkSecondary,
+                )
+                OutlinedTextField(
+                    value = update.reminderTime,
+                    onValueChange = { viewModel.setTaskUpdateTime(index, it) },
+                    label = { Text(stringResource(R.string.task_reminder)) },
+                    singleLine = true,
+                )
+            }
+        }
     }
 }
 

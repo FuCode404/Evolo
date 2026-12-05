@@ -2,6 +2,7 @@ package com.evolo.app.ui.settings
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -67,7 +68,11 @@ fun BatteryGuideScreen(
     fun refreshStatus() {
         val manager = context.getSystemService(android.content.Context.ALARM_SERVICE) as AlarmManager
         val power = context.getSystemService(android.content.Context.POWER_SERVICE) as PowerManager
-        notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+        val channelEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            (context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .getNotificationChannel(com.evolo.app.reminder.ReminderReceiver.CHANNEL_ID)
+                ?.importance != NotificationManager.IMPORTANCE_NONE
+        notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled() && channelEnabled &&
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED)
         exactAlarmEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()

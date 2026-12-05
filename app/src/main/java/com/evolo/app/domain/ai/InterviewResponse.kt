@@ -8,18 +8,20 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 
 sealed interface InterviewReply {
     data class Question(val text: String, val options: List<String>) : InterviewReply
     data class Plan(val value: ValidatedPlan) : InterviewReply
+    data class Updates(val value: ValidatedTaskUpdates) : InterviewReply
 }
 
 object InterviewResponseParser {
     private val json = Json { isLenient = false }
 
-    fun parse(raw: String): InterviewReply {
+    fun parse(raw: String, currentTasks: List<com.evolo.app.data.db.TaskEntity> = emptyList()): InterviewReply {
         val root = json.parseToJsonElement(raw).jsonObject
         return when (root.requiredString("type")) {
             "question" -> InterviewReply.Question(
@@ -37,6 +39,22 @@ object InterviewResponseParser {
                     ),
                 ),
             )
+            "updates" -> {
+                val items = root.requiredArray("updates")
+                InterviewReply.Updates(
+                    TaskUpdateValidator.validate(
+                        summary = root.requiredString("summary"),
+                        updates = items.map { element ->
+                            val update = element.jsonObject
+                            ProposedTaskUpdate(
+                                taskId = update.requiredLong("taskId"),
+                                reminderTime = update.requiredString("reminderTime"),
+                            )
+                        },
+                        currentTasks = currentTasks,
+                    ),
+                )
+            }
             else -> error("Unknown AI response type")
         }
     }
@@ -83,6 +101,12 @@ object InterviewResponseParser {
             require(!primitive.isString)
             primitive.intOrNull
         } ?: error("Missing or invalid $name")
+
+    private fun JsonObject.requiredLong(name: String): Long {
+        val primitive = this[name] as? JsonPrimitive ?: error("Missing or invalid $name")
+        require(!primitive.isString)
+        return primitive.longOrNull ?: error("Missing or invalid $name")
+    }
 
     private fun JsonObject.requiredNullableString(name: String): String? {
         require(containsKey(name))

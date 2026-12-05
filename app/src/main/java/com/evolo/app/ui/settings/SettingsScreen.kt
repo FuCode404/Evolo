@@ -3,6 +3,7 @@ package com.evolo.app.ui.settings
 import android.Manifest
 import android.app.AlarmManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -36,13 +37,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.evolo.app.R
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
@@ -56,6 +61,22 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsState()
+    var permissionRefresh by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        permissionRefresh++
+        onPauseOrDispose { }
+    }
+    val alarmManager = remember(context) { context.getSystemService(android.content.Context.ALARM_SERVICE) as AlarmManager }
+    val exactAlarmsAllowed = remember(context, permissionRefresh) { Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms() }
+    val channelEnabled = remember(context, permissionRefresh) {
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            (context.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager)
+                .getNotificationChannel(com.evolo.app.reminder.ReminderReceiver.CHANNEL_ID)
+                ?.importance != android.app.NotificationManager.IMPORTANCE_NONE
+    }
+    val notificationsAllowed = remember(context, permissionRefresh) { NotificationManagerCompat.from(context).areNotificationsEnabled() && channelEnabled &&
+        (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+    }
     val message by viewModel.message.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var dayStartHour by remember { mutableStateOf("4") }
@@ -224,6 +245,13 @@ fun SettingsScreen(
         }
         item {
             SettingsGroup {
+                Text(stringResource(R.string.reminder_status_title), style = MaterialTheme.typography.labelLarge)
+                val statusText = when {
+                    !notificationsAllowed -> R.string.reminder_status_notifications_off
+                    !exactAlarmsAllowed -> R.string.reminder_status_alarm_off
+                    else -> R.string.reminder_status_ready
+                }
+                Text(stringResource(statusText), color = EvoloTheme.colors.inkSecondary)
                 OutlinedTextField(
                     value = reminder1,
                     onValueChange = { reminder1 = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5) },
