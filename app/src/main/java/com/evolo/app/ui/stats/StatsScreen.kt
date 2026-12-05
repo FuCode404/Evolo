@@ -153,9 +153,8 @@ private fun Heatmap(days: List<DayStats>, onSelect: (DayStats) -> Unit) {
                             ) { day?.let(onSelect) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        day?.let {
+                        day?.takeIf { it.scheduledTasks > 0 }?.let {
                             val opacity = when {
-                                it.scheduledTasks == 0 -> 0.08f
                                 it.completionRate >= 1f -> 1f
                                 it.completionRate >= 0.75f -> 0.70f
                                 it.completionRate >= 0.5f -> 0.45f
