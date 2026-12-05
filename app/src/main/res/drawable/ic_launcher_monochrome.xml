@@ -14,4 +14,13 @@
         android:strokeColor="#FFFFFFFF"
         android:strokeLineCap="round"
         android:strokeWidth="7" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M54,10 L54,15 M54,93 L54,98 M10,54 L15,54 M93,54 L98,54 M23,23 L27,27 M81,81 L85,85 M81,27 L85,23 M23,85 L27,81"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,48 L56,52 L62,54 L56,56 L54,62 L52,56 L46,54 L52,52 Z" />
 </vector>
