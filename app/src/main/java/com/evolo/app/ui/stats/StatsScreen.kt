@@ -1,68 +1,111 @@
 package com.evolo.app.ui.stats
 
+import android.graphics.Paint
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.ui.draw.clip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.evolo.app.R
 import com.evolo.app.data.repo.StatsChartPoint
-import com.evolo.app.data.repo.StatsTimeline
+import com.evolo.app.data.repo.StatsDayTask
+import com.evolo.app.data.repo.TaskCompletionRate
+import com.evolo.app.data.db.CheckInStatus
 import com.evolo.app.domain.review.DayStats
-import com.evolo.app.domain.review.WeeklyStatsCalculator
-import com.evolo.app.ui.theme.EvoloCorner
+import com.evolo.app.ui.theme.CompletionMark
 import com.evolo.app.ui.theme.EvoloTheme
-import com.evolo.app.ui.theme.pressScale
+import com.evolo.app.ui.theme.LocalMotionEnabled
+import com.evolo.app.ui.theme.Motion
+import com.evolo.app.ui.theme.RollingNumber
+import com.evolo.app.ui.theme.rememberHapticAction
 import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
+import com.evolo.app.ui.theme.pressScale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
-private enum class ChartRange(val labelResource: Int) {
-    WEEK(R.string.stats_range_week),
-    MONTH(R.string.stats_range_month),
-    YEAR(R.string.stats_range_year),
-}
+private val StatsRange.labelResource: Int
+    get() = when (this) {
+        StatsRange.WEEK -> R.string.stats_range_week
+        StatsRange.MONTH -> R.string.stats_range_month
+        StatsRange.YEAR -> R.string.stats_range_year
+    }
 
 @Composable
 fun StatsScreen(
@@ -70,78 +113,91 @@ fun StatsScreen(
     viewModel: StatsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    var chartRange by rememberSaveable { mutableStateOf(ChartRange.WEEK) }
+    val motionEnabled = LocalMotionEnabled.current
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
         onPauseOrDispose { }
     }
     val snapshot = state.snapshot
+    val loadingDescription = stringResource(R.string.stats_loading)
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize().semantics {
+            if (snapshot == null && state.isLoading) stateDescription = loadingDescription
+        },
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(32.dp),
     ) {
-        item { Text(stringResource(R.string.stats_title), style = MaterialTheme.typography.titleLarge) }
+        item {
+            StatsTopBar(
+                hasUnviewedReview = snapshot?.hasUnviewedPreviousWeekReview == true,
+                onOpenReview = {
+                    val week = snapshot?.previousWeekStartEpochDay ?: return@StatsTopBar
+                    viewModel.markPreviousWeekReviewViewed()
+                    onOpenReview(week)
+                },
+            )
+        }
         if (snapshot == null) {
-            item {
-                Text(
-                    stringResource(if (state.hasError) R.string.stats_retry else R.string.ai_thinking),
-                    color = EvoloTheme.colors.inkSecondary,
-                )
+            if (state.hasError) {
+                item {
+                    val interaction = rememberPressScaleInteractionSource()
+                    Text(
+                        text = stringResource(R.string.stats_retry),
+                        modifier = Modifier.pressScale(interaction).clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = viewModel::refresh,
+                        ),
+                        style = EvoloTheme.typography.body,
+                        color = EvoloTheme.colors.inkSecondary,
+                    )
+                }
+            } else {
+                item { StatsLoadingSkeleton(motionEnabled) }
+                item { StatsLoadingSkeleton(motionEnabled, chart = true) }
+                item { StatsLoadingSkeleton(motionEnabled, heatmap = true) }
             }
         } else {
-            val hasHeatmapData = snapshot.days.any { it.scheduledTasks > 0 }
-            if (snapshot.days.isEmpty()) {
-                item { Text(stringResource(R.string.stats_empty), color = EvoloTheme.colors.inkSecondary) }
-            } else {
-                item {
-                    val interactionSource = rememberPressScaleInteractionSource()
-                    OutlinedButton(
-                        onClick = { onOpenReview(WeeklyStatsCalculator.previousWeekStart(snapshot.todayEpochDay)) },
-                        modifier = Modifier.pressScale(interactionSource),
-                        interactionSource = interactionSource,
-                        shape = EvoloCorner.Control,
-                    ) { Text(stringResource(R.string.review_last_week)) }
+            item {
+                StatsOverview(
+                    completionRate = snapshot.weeklyCompletionRate,
+                    streak = snapshot.currentStreak,
+                    points = snapshot.cumulativePoints,
+                )
+            }
+            item {
+                Section(title = stringResource(R.string.stats_completion_rate)) {
+                    ChartRangeSelector(state.range, viewModel::setRange)
+                    Spacer(Modifier.height(16.dp))
+                    val points = state.chartPoints
+                    CompletionChart(
+                        points = points,
+                        range = state.range,
+                        selectedEpochDay = state.selectedEpochDay,
+                        selectedUnit = state.selectionUnit,
+                        todayEpochDay = snapshot.todayEpochDay,
+                        motionEnabled = motionEnabled,
+                        onSelect = viewModel::selectChartPoint,
+                    )
                 }
-                item {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.stats_completion_rate), style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.weight(1f))
-                            ChartRangeSelector(chartRange, onSelect = { chartRange = it })
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        val points = when (chartRange) {
-                            ChartRange.WEEK -> snapshot.weeklyPoints
-                            ChartRange.MONTH -> snapshot.monthlyPoints
-                            ChartRange.YEAR -> snapshot.yearlyPoints
-                        }
-                        if (points.any { it.completionRate != null }) {
-                            CompletionChart(points, chartRange, snapshot.days.first().epochDay, snapshot.todayEpochDay)
-                        } else {
-                            Text(stringResource(R.string.stats_chart_no_data), color = EvoloTheme.colors.inkSecondary)
-                        }
-                    }
+            }
+            item {
+                Section(title = stringResource(R.string.stats_heatmap)) {
+                    Heatmap(
+                        days = snapshot.heatmapDays,
+                        todayEpochDay = snapshot.todayEpochDay,
+                        selectedEpochDay = state.selectedEpochDay,
+                        motionEnabled = motionEnabled,
+                        onSelect = viewModel::selectDay,
+                    )
                 }
-                item {
-                    Column {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.stats_heatmap), style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.weight(1f))
-                            val formatter = DateTimeFormatter.ofPattern("yyyy/M/d")
-                            Text(
-                                text = "${LocalDate.ofEpochDay(snapshot.days.first().epochDay).format(formatter)} – ${LocalDate.ofEpochDay(snapshot.todayEpochDay).format(formatter)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EvoloTheme.colors.inkSecondary,
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        if (hasHeatmapData) {
-                            Heatmap(snapshot.days, viewModel::selectDay)
-                        } else {
-                            Text(stringResource(R.string.stats_no_schedule), color = EvoloTheme.colors.inkSecondary)
-                        }
-                        state.selectedDay?.let { SelectedDay(it) }
-                    }
+            }
+            item {
+                SelectionDetails(state, motionEnabled)
+            }
+            item {
+                Section(title = stringResource(R.string.stats_task_rates)) {
+                    TaskRateList(state.taskCompletionRates)
                 }
             }
         }
@@ -149,287 +205,677 @@ fun StatsScreen(
 }
 
 @Composable
-private fun ChartRangeSelector(selected: ChartRange, onSelect: (ChartRange) -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+private fun StatsTopBar(hasUnviewedReview: Boolean, onOpenReview: () -> Unit) {
     Row(
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.stats_title), style = EvoloTheme.typography.title, color = EvoloTheme.colors.ink)
+        Spacer(Modifier.weight(1f))
+        val interaction = rememberPressScaleInteractionSource()
+        Row(
+            modifier = Modifier
+                .height(48.dp)
+                .pressScale(interaction)
+                .clickable(interactionSource = interaction, indication = null, onClick = onOpenReview)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.stats_review_last_week), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
+            if (hasUnviewedReview) {
+                Box(Modifier.size(6.dp).background(EvoloTheme.colors.ink, CircleShape))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsOverview(completionRate: Float?, streak: Int, points: Int) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OverviewValue(
+            modifier = Modifier.weight(1f),
+            label = stringResource(R.string.stats_this_week),
+            value = completionRate?.let { "${(it * 100).toInt()}%" } ?: "—",
+        )
+        OverviewValue(Modifier.weight(1f), stringResource(R.string.streak_label), "$streak")
+        OverviewValue(Modifier.weight(1f), stringResource(R.string.stats_total_points), "$points")
+    }
+}
+
+@Composable
+private fun OverviewValue(modifier: Modifier, label: String, value: String) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary, maxLines = 1)
+        RollingDigits(value)
+    }
+}
+
+@Composable
+private fun RollingDigits(value: String) {
+    val enabled = LocalMotionEnabled.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        value.forEachIndexed { index, char ->
+            key(index) {
+                androidx.compose.animation.AnimatedContent(
+                    targetState = char,
+                    transitionSpec = {
+                        if (enabled && targetState.isDigit() && initialState.isDigit()) {
+                            (slideInVertically(Motion.gentleSpec<IntOffset>()) { it / 2 } + fadeIn(Motion.FadeShort)) togetherWith
+                                (slideOutVertically(Motion.gentleSpec<IntOffset>()) { -it / 2 } + fadeOut(Motion.FadeShort))
+                        } else fadeIn(if (enabled) Motion.Fade else snap()) togetherWith fadeOut(if (enabled) Motion.Fade else snap())
+                    },
+                    label = "statsRollingDigit",
+                ) { digit ->
+                    Text(
+                        digit.toString(),
+                        style = EvoloTheme.typography.display.copy(fontFeatureSettings = "tnum"),
+                        color = EvoloTheme.colors.ink,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(title, style = EvoloTheme.typography.headline, color = EvoloTheme.colors.ink)
+        Spacer(Modifier.height(16.dp))
+        content()
+    }
+}
+
+@Composable
+private fun ChartRangeSelector(selected: StatsRange, onSelect: (StatsRange) -> Unit) {
+    val motionEnabled = LocalMotionEnabled.current
+    val shape = RoundedCornerShape(24.dp)
+    BoxWithConstraints(
         modifier = Modifier
-            .width(144.dp)
-            .height(36.dp)
+            .fillMaxWidth()
+            .height(48.dp)
             .clip(shape)
             .background(EvoloTheme.colors.surface)
             .border(1.dp, EvoloTheme.colors.line, shape)
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(3.dp),
     ) {
-        ChartRange.entries.forEach { range ->
-            val interactionSource = rememberPressScaleInteractionSource()
-            val isSelected = range == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isSelected) EvoloTheme.colors.ink else EvoloTheme.colors.surface)
-                    .pressScale(interactionSource)
-                    .selectable(
-                        selected = isSelected,
-                        role = Role.Tab,
-                        interactionSource = interactionSource,
-                        indication = null,
-                    ) { onSelect(range) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(range.labelResource),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isSelected) EvoloTheme.colors.background else EvoloTheme.colors.inkSecondary,
+        val itemWidth = maxWidth / 3
+        val targetOffset = itemWidth * selected.ordinal
+        val indicatorOffset by animateDpAsState(
+            targetValue = targetOffset,
+            animationSpec = if (motionEnabled) Motion.standardSpec() else snap(),
+            label = "statsRangeIndicator",
+        )
+        Box(
+            Modifier
+                .offset(x = indicatorOffset)
+                .width(itemWidth)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(EvoloTheme.colors.ink),
+        )
+        Row(Modifier.fillMaxSize()) {
+            StatsRange.entries.forEach { range ->
+                val isSelected = selected == range
+                val labelColor by animateColorAsState(
+                    targetValue = if (isSelected) EvoloTheme.colors.background else EvoloTheme.colors.inkSecondary,
+                    animationSpec = if (motionEnabled) Motion.standardSpec() else snap(),
+                    label = "statsRangeColor",
+                )
+                val hapticSelect = rememberHapticAction(
+                    onClick = { onSelect(range) },
+                    type = HapticFeedbackType.SegmentTick,
+                )
+                val interaction = rememberPressScaleInteractionSource()
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .pressScale(interaction)
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = hapticSelect,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(range.labelResource),
+                        style = EvoloTheme.typography.body,
+                        color = labelColor,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompletionChart(
+    points: List<StatsChartPoint>,
+    range: StatsRange,
+    selectedEpochDay: Long?,
+    selectedUnit: StatsSelectionUnit,
+    todayEpochDay: Long,
+    motionEnabled: Boolean,
+    onSelect: (StatsChartPoint) -> Unit,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val ink = EvoloTheme.colors.ink
+    val line = EvoloTheme.colors.line
+    val inkSecondary = EvoloTheme.colors.inkSecondary
+    val animations = remember { List(30) { ChartSlotAnimation() } }
+    var renderedPoints by remember { mutableStateOf(points) }
+    var visibleSlotCount by remember { mutableIntStateOf(points.size) }
+    val selectedIndex = points.indexOfFirst { point ->
+        if (selectedEpochDay == null) false
+        else if (selectedUnit == StatsSelectionUnit.MONTH && range == StatsRange.YEAR) {
+            LocalDate.ofEpochDay(point.periodStartEpochDay).withDayOfMonth(1).toEpochDay() ==
+                LocalDate.ofEpochDay(selectedEpochDay).withDayOfMonth(1).toEpochDay()
+        } else point.periodStartEpochDay == selectedEpochDay
+    }
+    LaunchedEffect(points, selectedIndex, motionEnabled) {
+        val previousPoints = renderedPoints
+        val previousCount = visibleSlotCount
+        if (points.size > previousPoints.size) {
+            for (index in previousPoints.size until points.size) {
+                animations[index].height.snapTo(0f)
+                animations[index].alpha.snapTo(0f)
+                animations[index].scale.snapTo(1f)
+            }
+        }
+        if (points.size < previousCount) visibleSlotCount = previousCount
+        renderedPoints = points + if (points.size < previousCount) previousPoints.drop(points.size) else emptyList()
+        coroutineScope {
+            val jobs = mutableListOf<kotlinx.coroutines.Job>()
+            points.indices.forEach { index ->
+                jobs += launch {
+                    val point = points[index]
+                    val targetHeight = point.completionRate ?: 0f
+                    val targetAlpha = if (point.completionRate == null) 0.12f else 1f
+                    val targetScale = if (index == selectedIndex) 1.05f else 1f
+                    coroutineScope {
+                        launch {
+                            if (motionEnabled) animations[index].height.animateTo(targetHeight, Motion.standardSpec())
+                            else animations[index].height.snapTo(targetHeight)
+                        }
+                        launch {
+                            if (motionEnabled) animations[index].alpha.animateTo(targetAlpha, Motion.Fade)
+                            else animations[index].alpha.snapTo(targetAlpha)
+                        }
+                        launch {
+                            if (motionEnabled) animations[index].scale.animateTo(targetScale, Motion.standardSpec())
+                            else animations[index].scale.snapTo(targetScale)
+                        }
+                    }
+                }
+            }
+            for (index in points.size until previousCount) {
+                jobs += launch {
+                    if (motionEnabled) animations[index].alpha.animateTo(0f, Motion.Fade)
+                    else animations[index].alpha.snapTo(0f)
+                }
+            }
+            jobs.joinAll()
+        }
+        renderedPoints = points
+        visibleSlotCount = points.size
+    }
+    val rangeLabel = stringResource(range.labelResource)
+    val chartDescription = stringResource(R.string.stats_chart_description, rangeLabel)
+    val hapticSelect = rememberHapticAction(
+        onClick = {},
+        type = HapticFeedbackType.SegmentTick,
+    )
+    val selectLatest by rememberUpdatedState(onSelect)
+    val axisLabels = remember(points, range, todayEpochDay, context) {
+        points.mapIndexed { index, point ->
+            val date = LocalDate.ofEpochDay(point.periodStartEpochDay)
+            when (range) {
+                StatsRange.WEEK -> when (date.dayOfWeek.value) {
+                    1 -> context.getString(R.string.week_mon)
+                    2 -> context.getString(R.string.week_tue)
+                    3 -> context.getString(R.string.week_wed)
+                    4 -> context.getString(R.string.week_thu)
+                    5 -> context.getString(R.string.week_fri)
+                    6 -> context.getString(R.string.week_sat)
+                    else -> context.getString(R.string.week_sun)
+                }
+                StatsRange.MONTH -> if (index % 5 == 0 || index == points.lastIndex) "${date.dayOfMonth}" else ""
+                StatsRange.YEAR -> "${date.monthValue}"
+            }
+        }
+    }
+    val accessibilityActions = points.mapIndexed { index, point ->
+        val date = LocalDate.ofEpochDay(point.periodStartEpochDay)
+        val label = when (range) {
+            StatsRange.WEEK, StatsRange.MONTH -> context.getString(R.string.stats_accessible_day, date.monthValue, date.dayOfMonth)
+            StatsRange.YEAR -> context.getString(R.string.stats_accessible_month, date.year, date.monthValue)
+        }
+        CustomAccessibilityAction(
+            label = if (point.completionRate == null) label else "$label ${(point.completionRate * 100).toInt()}%",
+            action = {
+                hapticSelect()
+                selectLatest(point)
+                true
+            },
+        )
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(188.dp)) {
+        val minimumSlot = when (range) {
+            StatsRange.WEEK -> 24.dp
+            StatsRange.MONTH -> 20.dp
+            StatsRange.YEAR -> 20.dp
+        }
+        val layoutCount = maxOf(points.size, visibleSlotCount)
+        val chartWidth = maxOf(maxWidth, minimumSlot * layoutCount)
+        val scrollState = remember(range, maxWidth, points.size) {
+            ScrollState(with(density) { (chartWidth - maxWidth).coerceAtLeast(0.dp).toPx().roundToInt() })
+        }
+        Canvas(
+            modifier = Modifier
+                .horizontalScroll(scrollState)
+                .width(chartWidth)
+                .height(188.dp)
+                .pointerInput(points, range, layoutCount) {
+                    detectTapGestures { tap ->
+                        val left = with(density) { 38.dp.toPx() }
+                        val right = with(density) { 6.dp.toPx() }
+                        val graphWidth = size.width - left - right
+                        if (tap.x >= left && tap.x <= size.width - right) {
+                            val index = ((tap.x - left) / (graphWidth / layoutCount)).toInt()
+                            if (index in points.indices) {
+                                hapticSelect()
+                                selectLatest(points[index])
+                            }
+                        }
+                    }
+                }
+                .semantics {
+                    contentDescription = chartDescription
+                    collectionInfo = CollectionInfo(rowCount = 1, columnCount = points.size)
+                    customActions = accessibilityActions
+                },
+        ) {
+        val left = 38.dp.toPx()
+        val right = 6.dp.toPx()
+        val top = 8.dp.toPx()
+        val labelHeight = 22.dp.toPx()
+        val bottom = size.height - labelHeight
+        val plotHeight = bottom - top
+        val graphWidth = size.width - left - right
+        val slot = graphWidth / visibleSlotCount.coerceAtLeast(1)
+        val barWidth = minOf(12.dp.toPx(), slot * 0.58f)
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkSecondary.toArgb()
+            textSize = with(density) { EvoloTheme.typography.caption.fontSize.toPx() }
+            textAlign = Paint.Align.CENTER
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL)
+        }
+        val yPaint = Paint(textPaint).apply { textAlign = Paint.Align.LEFT }
+        listOf(1f, 0.5f, 0f).forEach { ratio ->
+            val y = top + (1f - ratio) * plotHeight
+            drawLine(line, Offset(left, y), Offset(size.width - right, y), 1.dp.toPx())
+            val label = "${(ratio * 100).toInt()}%"
+            drawContext.canvas.nativeCanvas.drawText(label, 0f, y + textPaint.textSize * 0.35f, yPaint)
+        }
+        renderedPoints.take(visibleSlotCount).forEachIndexed { index, point ->
+            val animation = animations[index]
+            val x = left + slot * (index + 0.5f)
+            val height = plotHeight * animation.height.value
+            val scale = animation.scale.value
+            val alpha = animation.alpha.value
+            if (point.completionRate == null || point.scheduledTasks == 0) {
+                drawCircle(ink.copy(alpha = alpha), radius = 2.5.dp.toPx(), center = Offset(x, bottom))
+            } else if (height > 0.5f) {
+                val scaledWidth = barWidth * scale
+                val scaledHeight = height * scale
+                drawRoundRect(
+                    color = ink.copy(alpha = alpha),
+                    topLeft = Offset(x - scaledWidth / 2f, bottom - scaledHeight),
+                    size = Size(scaledWidth, scaledHeight),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(scaledWidth / 2f),
+                )
+            } else {
+                drawCircle(ink.copy(alpha = alpha), radius = 2.5.dp.toPx() * scale, center = Offset(x, bottom))
+            }
+            val label = axisLabels.getOrNull(index).orEmpty()
+            if (label.isNotEmpty()) {
+                drawContext.canvas.nativeCanvas.drawText(label, x, size.height - 2.dp.toPx(), textPaint)
+            }
+            if (point.isToday) {
+                val markerY = if (height > 0.5f) bottom - height else bottom
+                drawCircle(ink, radius = 7.dp.toPx(), center = Offset(x, markerY), style = Stroke(1.5.dp.toPx()))
+            }
+        }
+        }
+        if (points.none { it.completionRate != null }) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.offset(y = (-24).dp)) {
+                    Text(stringResource(R.string.stats_chart_no_data), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+                }
+            }
+        }
+    }
+}
+
+private class ChartSlotAnimation {
+    val height = Animatable(0f)
+    val alpha = Animatable(0f)
+    val scale = Animatable(1f)
+}
+
+@Composable
+private fun Heatmap(
+    days: List<DayStats?>,
+    todayEpochDay: Long,
+    selectedEpochDay: Long?,
+    motionEnabled: Boolean,
+    onSelect: (Long) -> Unit,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val ink = EvoloTheme.colors.ink
+    val inkSecondary = EvoloTheme.colors.inkSecondary
+    val alphas = remember(days) { List(12) { Animatable(0f) } }
+    val weeks = remember(days) { days.chunked(7) }
+    val monthSpans = remember(days) {
+        buildList {
+            weeks.firstOrNull()?.firstOrNull { it != null }?.let { first ->
+                add(0 to LocalDate.ofEpochDay(first.epochDay))
+            }
+            weeks.forEachIndexed { column, week ->
+                week.firstOrNull { day -> day?.let { LocalDate.ofEpochDay(it.epochDay).dayOfMonth == 1 } == true }
+                    ?.let { day ->
+                        if (none { span -> span.first == column }) add(column to LocalDate.ofEpochDay(day.epochDay))
+                    }
+            }
+        }
+    }
+    val pressScale = remember { Animatable(1f) }
+    var pressedIndex by remember { mutableIntStateOf(-1) }
+    val selection = rememberUpdatedState(onSelect)
+    LaunchedEffect(days, motionEnabled) {
+        if (!motionEnabled) {
+            alphas.forEach { it.snapTo(1f) }
+        } else {
+            alphas.forEachIndexed { column, alpha ->
+                launch {
+                    delay(column * 10L)
+                    alpha.animateTo(1f, Motion.Fade)
+                }
+            }
+        }
+    }
+    val dayDescription = stringResource(R.string.stats_heatmap_accessibility)
+    val hapticSelect = rememberHapticAction(onClick = {}, type = HapticFeedbackType.SegmentTick)
+    val selectedDay = selectedEpochDay ?: todayEpochDay
+    val actions = listOf(
+        CustomAccessibilityAction(context.getString(R.string.stats_previous_day)) {
+            hapticSelect()
+            selection.value(selectedDay - 1)
+            true
+        },
+        CustomAccessibilityAction(context.getString(R.string.stats_next_day)) {
+            hapticSelect()
+            selection.value(minOf(selectedDay + 1, todayEpochDay))
+            true
+        },
+        CustomAccessibilityAction(context.getString(R.string.stats_today)) {
+            hapticSelect()
+            selection.value(todayEpochDay)
+            true
+        },
+    )
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(184.dp)
+            .pointerInput(days, todayEpochDay, motionEnabled) {
+                detectTapGestures(
+                    onPress = { point ->
+                        val index = heatmapHitTest(point, size.width, density.density)
+                        pressedIndex = index ?: -1
+                        if (index != null && motionEnabled) pressScale.animateTo(0.97f, Motion.Press)
+                        tryAwaitRelease()
+                        if (motionEnabled) pressScale.animateTo(1f, Motion.Press) else pressScale.snapTo(1f)
+                        pressedIndex = -1
+                    },
+                    onTap = { point ->
+                        heatmapHitTest(point, size.width, density.density)?.let { index ->
+                            days[index]?.let {
+                                hapticSelect()
+                                selection.value(it.epochDay)
+                            }
+                        }
+                    },
+                )
+            }
+            .semantics {
+                contentDescription = dayDescription
+                collectionInfo = CollectionInfo(rowCount = 7, columnCount = 12)
+                customActions = actions
+                if (selectedEpochDay != null) {
+                    stateDescription = LocalDate.ofEpochDay(selectedEpochDay).toString()
+                }
+                onClick(label = dayDescription) {
+                    selection.value(todayEpochDay)
+                    true
+                }
+            },
+    ) {
+        val leftLabel = 24.dp.toPx()
+        val header = 20.dp.toPx()
+        val rowPitch = 22.dp.toPx()
+        val colPitch = (size.width - leftLabel) / 12f
+        val cellSize = minOf(16.dp.toPx(), colPitch - 2.dp.toPx())
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkSecondary.toArgb()
+            textSize = with(density) { EvoloTheme.typography.caption.fontSize.toPx() }
+            textAlign = Paint.Align.LEFT
+        }
+        val weekdayLabels = listOf("一", "", "三", "", "五", "", "")
+        weekdayLabels.forEachIndexed { row, label ->
+            if (label.isNotEmpty()) {
+                drawContext.canvas.nativeCanvas.drawText(label, 0f, header + rowPitch * (row + 0.5f) + labelPaint.textSize * 0.35f, labelPaint)
+            }
+        }
+        monthSpans.forEach { (column, monthDate) ->
+            val label = if (monthDate.monthValue == 1) "${monthDate.year}" else "${monthDate.monthValue}月"
+            val x = leftLabel + colPitch * (column + 0.5f)
+            drawContext.canvas.nativeCanvas.drawText(label, x, 12.dp.toPx(), labelPaint)
+        }
+        days.forEachIndexed { index, day ->
+            val column = index / 7
+            val row = index % 7
+            val center = Offset(leftLabel + colPitch * (column + 0.5f), header + rowPitch * (row + 0.5f))
+            val scale = if (pressedIndex == index) pressScale.value else 1f
+            val sizePx = cellSize * scale
+            val topLeft = Offset(center.x - sizePx / 2f, center.y - sizePx / 2f)
+            val completion = day?.takeIf { it.scheduledTasks > 0 }?.completionRate
+            val alpha = when {
+                completion == null -> 0.08f
+                completion >= 1f -> 1f
+                completion >= 0.75f -> 0.70f
+                completion >= 0.5f -> 0.45f
+                completion > 0f -> 0.25f
+                else -> 0.08f
+            }
+            drawRoundRect(
+                color = ink.copy(alpha = alpha * alphas[column].value),
+                topLeft = topLeft,
+                size = Size(sizePx, sizePx),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
+            )
+            if (day?.epochDay == selectedEpochDay) {
+                drawRoundRect(
+                    color = ink,
+                    topLeft = topLeft,
+                    size = Size(sizePx, sizePx),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
+                    style = Stroke(1.5.dp.toPx()),
                 )
             }
         }
     }
 }
 
-@Composable
-private fun CompletionChart(points: List<StatsChartPoint>, range: ChartRange, firstPlanEpochDay: Long, todayEpochDay: Long) {
-    val ink = EvoloTheme.colors.ink
-    val line = EvoloTheme.colors.line
-    val axisHeight = 120.dp
-    val labelHeight = 18.dp
-    val axisStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 14.sp)
-    val scrollState = rememberScrollState()
-    val minimumSlotWidth = when (range) {
-        ChartRange.WEEK -> 24.dp
-        ChartRange.MONTH -> 28.dp
-        ChartRange.YEAR -> 52.dp
-    }
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Column(
-                modifier = Modifier.width(34.dp).height(axisHeight),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                listOf("100%", "50%", "0%").forEach { label ->
-                    Box(Modifier.height(20.dp), contentAlignment = Alignment.CenterStart) {
-                        Text(label, style = axisStyle, color = EvoloTheme.colors.inkSecondary)
-                    }
-                }
-            }
-            Spacer(Modifier.height(labelHeight))
-        }
-        BoxWithConstraints(modifier = Modifier.weight(1f)) {
-            val slotWidth = maxOf(minimumSlotWidth, maxWidth / points.size.coerceAtLeast(1))
-            val chartWidth = slotWidth * points.size
-            LaunchedEffect(range, points.size, scrollState.maxValue) {
-                scrollState.scrollTo(scrollState.maxValue)
-            }
-            Column(modifier = Modifier.horizontalScroll(scrollState)) {
-                Canvas(modifier = Modifier.width(chartWidth).height(axisHeight).padding(vertical = 10.dp)) {
-                    val chartHeight = size.height
-                    val slotWidthPx = slotWidth.toPx()
-                    val barWidth = minOf(10.dp.toPx(), slotWidthPx * 0.48f)
-                    listOf(0f, 0.5f, 1f).forEach { rate ->
-                        val y = chartHeight * (1f - rate)
-                        drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
-                    }
-                    points.forEachIndexed { index, point ->
-                        point.completionRate?.let { rate ->
-                            val x = slotWidthPx * (index + 0.5f)
-                            val barHeight = chartHeight * rate.coerceIn(0f, 1f)
-                            if (barHeight > 0f) {
-                                drawRoundRect(
-                                    color = ink,
-                                    topLeft = Offset(x - barWidth / 2f, chartHeight - barHeight),
-                                    size = Size(barWidth, barHeight),
-                                    cornerRadius = CornerRadius(barWidth / 2f),
-                                )
-                            } else {
-                                drawCircle(ink, radius = 2.dp.toPx(), center = Offset(x, chartHeight - 2.dp.toPx()))
-                            }
-                        }
-                    }
-                }
-                Row(modifier = Modifier.width(chartWidth)) {
-                    points.forEachIndexed { index, point ->
-                        val date = LocalDate.ofEpochDay(point.periodStartEpochDay)
-                        val label = when (range) {
-                            ChartRange.WEEK -> if (points.size <= 6) {
-                                val firstDate = LocalDate.ofEpochDay(maxOf(point.periodStartEpochDay, firstPlanEpochDay))
-                                "${firstDate.monthValue}/${firstDate.dayOfMonth}"
-                            } else {
-                                val periodDate = LocalDate.ofEpochDay(minOf(point.periodStartEpochDay + 6, todayEpochDay))
-                                val previousDate = points.getOrNull(index - 1)?.let {
-                                    LocalDate.ofEpochDay(minOf(it.periodStartEpochDay + 6, todayEpochDay))
-                                }
-                                when {
-                                    index == 0 || previousDate?.year != periodDate.year -> "${periodDate.year}"
-                                    previousDate?.monthValue != periodDate.monthValue -> "${periodDate.monthValue}月"
-                                    else -> ""
-                                }
-                            }
-                            ChartRange.MONTH -> if (index == 0 || points.size <= 12 || date.monthValue in setOf(1, 4, 7, 10)) {
-                                if (date.monthValue == 1 && points.size > 12) "${date.year}" else "${date.monthValue}月"
-                            } else {
-                                ""
-                            }
-                            ChartRange.YEAR -> "${date.year}"
-                        }
-                        Box(
-                            modifier = Modifier.width(slotWidth).height(labelHeight),
-                            contentAlignment = if (points.size <= 6) Alignment.Center else Alignment.CenterStart,
-                        ) {
-                            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
-    }
+private fun heatmapHitTest(point: Offset, widthPx: Int, density: Float): Int? {
+    val left = 24.dp.value * density
+    val header = 20.dp.value * density
+    val rowPitch = 22.dp.value * density
+    val colPitch = (widthPx - left) / 12f
+    val col = ((point.x - left) / colPitch).toInt()
+    val row = ((point.y - header) / rowPitch).toInt()
+    if (col !in 0..11 || row !in 0..6) return null
+    if (point.x < left || point.y < header) return null
+    return col * 7 + row
 }
 
 @Composable
-private fun Heatmap(days: List<DayStats>, onSelect: (DayStats) -> Unit) {
-    val weeks = StatsTimeline.calendarWeeks(days)
-    val monthSpans = mutableListOf<HeatmapMonthSpan>()
-    weeks.forEach { week ->
-        val date = LocalDate.ofEpochDay(week.filterNotNull().last().epochDay)
-        val previous = monthSpans.lastOrNull()
-        if (previous?.let { it.year == date.year && it.month == date.monthValue } == true) {
-            monthSpans[monthSpans.lastIndex] = previous.copy(weekCount = previous.weekCount + 1)
-        } else {
-            monthSpans.add(HeatmapMonthSpan(date.year, date.monthValue, 1))
-        }
-    }
-    val weekdayLabels = listOf("一", "", "三", "", "五", "", "")
-    if (weeks.size <= 6) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
-                    Box(Modifier.weight(1f).height(18.dp), contentAlignment = Alignment.Center) {
-                        Text(label, style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
-                    }
-                }
-            }
-            weeks.forEach { week ->
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    week.forEach { day ->
-                        HeatmapCell(
-                            day = day,
-                            onSelect = onSelect,
-                            cellSize = 18.dp,
-                            modifier = Modifier.weight(1f).height(28.dp),
-                        )
-                    }
-                }
-            }
-        }
-    } else {
-        val cellSize = 13.dp
-        val gap = 2.dp
-        val labelWidth = 14.dp
-        val scrollState = rememberScrollState()
-        val calendarWidth = cellSize * weeks.size + gap * (weeks.size - 1)
-        LaunchedEffect(weeks.size, scrollState.maxValue) {
-            scrollState.scrollTo(scrollState.maxValue)
-        }
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(
-                modifier = Modifier.width(labelWidth).padding(top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(gap),
-            ) {
-                weekdayLabels.forEach { label ->
-                    Box(Modifier.size(cellSize), contentAlignment = Alignment.Center) {
-                        if (label.isNotEmpty()) {
-                            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = EvoloTheme.colors.inkSecondary)
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.width(4.dp))
-            Column(modifier = Modifier.horizontalScroll(scrollState)) {
-                if (weeks.size > 3) {
-                    Row(modifier = Modifier.width(calendarWidth)) {
-                        monthSpans.forEachIndexed { index, span ->
-                            if (index > 0) Spacer(Modifier.width(gap))
-                            val spanWidth = cellSize * span.weekCount + gap * (span.weekCount - 1)
-                            val labelWidth = if (span.month == 1) 30.dp else 22.dp
-                            val labelAlignment = when {
-                                spanWidth >= labelWidth -> Alignment.CenterStart
-                                index == monthSpans.lastIndex -> Alignment.CenterEnd
-                                index == 0 -> Alignment.CenterStart
-                                else -> Alignment.Center
-                            }
-                            Box(
-                                modifier = Modifier.width(spanWidth).height(16.dp),
-                                contentAlignment = labelAlignment,
-                            ) {
-                                Text(
-                                    text = if (span.month == 1) "${span.year}" else "${span.month}月",
-                                    modifier = if (spanWidth < labelWidth) Modifier.requiredWidth(labelWidth) else Modifier,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
-                Row(modifier = Modifier.width(calendarWidth), verticalAlignment = Alignment.Top) {
-                    weeks.forEachIndexed { weekIndex, week ->
-                        if (weekIndex > 0) Spacer(Modifier.width(gap))
-                        Column(
-                            modifier = Modifier.width(cellSize),
-                            verticalArrangement = Arrangement.spacedBy(gap),
-                        ) {
-                            week.forEach { day ->
-                                HeatmapCell(day = day, onSelect = onSelect, cellSize = cellSize)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeatmapCell(day: DayStats?, onSelect: (DayStats) -> Unit, cellSize: Dp, modifier: Modifier = Modifier) {
-    val interactionSource = rememberPressScaleInteractionSource()
-    Box(
-        modifier = modifier
-            .size(cellSize)
-            .pressScale(interactionSource)
-            .clickable(
-                enabled = day != null,
-                interactionSource = interactionSource,
-                indication = null,
-            ) { day?.let(onSelect) },
-        contentAlignment = Alignment.Center,
+private fun SelectionDetails(state: StatsUiState, motionEnabled: Boolean) {
+    val summary = state.selectionSummary
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .animateContentSize(if (motionEnabled) Motion.standardSpec() else snap()),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        day?.takeIf { it.scheduledTasks > 0 }?.let {
-            val opacity = when {
-                it.completionRate >= 1f -> 1f
-                it.completionRate >= 0.75f -> 0.70f
-                it.completionRate >= 0.5f -> 0.45f
-                it.completionRate > 0f -> 0.25f
-                else -> 0.08f
+        if (summary == null || summary.scheduledTasks == 0) {
+            Text(stringResource(R.string.stats_no_schedule), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
+        } else {
+            AnimatedContent(
+                targetState = summary,
+                transitionSpec = {
+                    if (motionEnabled) fadeIn(Motion.Fade) togetherWith fadeOut(Motion.Fade)
+                    else fadeIn(snap()) togetherWith fadeOut(snap())
+                },
+                label = "statsSelectionDetails",
+            ) { detail ->
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    val date = LocalDate.ofEpochDay(detail.startEpochDay)
+                    val title = if (state.selectionUnit == StatsSelectionUnit.MONTH) {
+                        stringResource(R.string.stats_month_summary, date.year, date.monthValue, detail.completedTasks, detail.scheduledTasks)
+                    } else {
+                        stringResource(R.string.stats_day_summary, date.monthValue, date.dayOfMonth, detail.completedTasks, detail.scheduledTasks)
+                    }
+                    Text(
+                        text = if (detail.leaveTasks > 0) stringResource(R.string.stats_leave_summary, title, detail.leaveTasks) else title,
+                        style = EvoloTheme.typography.headline,
+                        color = EvoloTheme.colors.ink,
+                    )
+                    if (state.selectionUnit == StatsSelectionUnit.DAY) {
+                        detail.dayTasks.forEach { StatsDayTaskRow(it) }
+                    } else {
+                        detail.taskRates.forEach { TaskRateRow(it) }
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun StatsDayTaskRow(item: StatsDayTask) {
+    val done = item.status == com.evolo.app.data.db.CheckInStatus.DONE
+    val statusLabel = stringResource(
+        when {
+            done -> R.string.stats_done
+            item.status == CheckInStatus.LEAVE -> R.string.stats_leave_status
+            else -> R.string.stats_not_done
+        },
+    )
+    val details = listOfNotNull(
+        item.task.targetMinutes?.let { stringResource(R.string.task_minutes_value, it) },
+        stringResource(R.string.points_value, item.task.points),
+        if (item.status == CheckInStatus.LEAVE) stringResource(R.string.leave) else null,
+    ).joinToString(" · ")
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(48.dp).semantics {
+                contentDescription = item.task.title
+                role = Role.Checkbox
+                stateDescription = statusLabel
+            },
+            contentAlignment = Alignment.Center,
+        ) { CompletionMark(done) }
+        Spacer(Modifier.width(14.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(item.task.title, style = EvoloTheme.typography.headline, color = EvoloTheme.colors.ink)
+            Text(details, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+        }
+    }
+}
+
+@Composable
+private fun TaskRateList(items: List<TaskCompletionRate>) {
+    if (items.isEmpty()) {
+        Text(stringResource(R.string.stats_chart_no_data), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            items.forEach { TaskRateRow(it) }
+        }
+    }
+}
+
+@Composable
+private fun TaskRateRow(item: TaskCompletionRate) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(item.title, modifier = Modifier.weight(1f), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
+            Text("${(item.completionRate * 100).toInt()}%", style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+        }
+        Box(
+            Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(EvoloTheme.colors.ink.copy(alpha = 0.08f)),
+        ) {
             Box(
-                modifier = Modifier
-                    .size(cellSize * 0.82f)
-                    .background(EvoloTheme.colors.ink.copy(alpha = opacity), RoundedCornerShape(3.dp)),
+                Modifier.fillMaxWidth(item.completionRate.coerceIn(0f, 1f)).fillMaxHeight()
+                    .clip(CircleShape).background(EvoloTheme.colors.ink),
             )
         }
+        val extra = if (item.leaveTasks > 0) " · ${stringResource(R.string.stats_leave_count, item.leaveTasks)}" else ""
+        Text(
+            text = stringResource(R.string.stats_task_rate_detail, item.completedTasks, item.scheduledTasks) + extra,
+            style = EvoloTheme.typography.caption,
+            color = EvoloTheme.colors.inkSecondary,
+        )
     }
 }
 
-private data class HeatmapMonthSpan(val year: Int, val month: Int, val weekCount: Int)
-
 @Composable
-private fun SelectedDay(day: DayStats) {
-    val date = LocalDate.ofEpochDay(day.epochDay)
-    Text(
-        text = if (day.scheduledTasks == 0) stringResource(R.string.stats_no_schedule) else
-            stringResource(R.string.stats_day_detail, date.monthValue, date.dayOfMonth, day.completedTasks, day.scheduledTasks),
-        modifier = Modifier.padding(top = 8.dp),
-        color = EvoloTheme.colors.inkSecondary,
-    )
+private fun StatsLoadingSkeleton(motionEnabled: Boolean, chart: Boolean = false, heatmap: Boolean = false) {
+    val pulse = remember { Animatable(0.12f) }
+    LaunchedEffect(motionEnabled) {
+        if (motionEnabled) {
+            while (true) {
+                pulse.animateTo(0.16f, Motion.Pulse)
+                pulse.animateTo(0.08f, Motion.Pulse)
+            }
+        } else pulse.snapTo(0.12f)
+    }
+    val ink = EvoloTheme.colors.ink
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        when {
+            chart -> {
+                Box(Modifier.fillMaxWidth().height(48.dp).graphicsLayer { alpha = pulse.value }.background(EvoloTheme.colors.ink, RoundedCornerShape(18.dp)))
+                Box(Modifier.fillMaxWidth().height(188.dp).graphicsLayer { alpha = pulse.value }.background(EvoloTheme.colors.ink, RoundedCornerShape(12.dp)))
+            }
+            heatmap -> {
+                Box(Modifier.fillMaxWidth().height(184.dp).graphicsLayer { alpha = pulse.value }.background(EvoloTheme.colors.ink, RoundedCornerShape(12.dp)))
+            }
+            else -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(3) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.width(64.dp).height(14.dp).graphicsLayer { alpha = pulse.value }.background(ink, RoundedCornerShape(4.dp)))
+                        Box(Modifier.width(72.dp).height(48.dp).graphicsLayer { alpha = pulse.value }.background(ink, RoundedCornerShape(8.dp)))
+                    }
+                }
+            }
+        }
+    }
 }

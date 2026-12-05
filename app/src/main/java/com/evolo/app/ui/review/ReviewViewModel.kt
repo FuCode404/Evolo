@@ -100,6 +100,7 @@ class ReviewViewModel @Inject constructor(
                     }
                     reviewRepository.createReview(weekStartEpochDay, stats, ReviewResponseParser.parse(raw))
                 }
+                settingsStore.markReviewViewed(weekStartEpochDay)
                 reviewRepository.observe(reviewId).collect { review ->
                     _state.value = _state.value.copy(isLoading = false, review = review)
                 }

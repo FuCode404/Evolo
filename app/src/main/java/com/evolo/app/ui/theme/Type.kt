@@ -22,3 +22,11 @@ internal val EvoloTypography = Typography(
     bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal),
     labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
 )
+
+object EvoloTypographyTokens {
+    val display get() = EvoloTypography.displayLarge
+    val title get() = EvoloTypography.titleLarge
+    val headline get() = EvoloTypography.headlineSmall
+    val body get() = EvoloTypography.bodyLarge
+    val caption get() = EvoloTypography.labelSmall
+}

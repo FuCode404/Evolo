@@ -51,12 +51,16 @@ fun Modifier.pressScale(interactionSource: MutableInteractionSource): Modifier =
 fun rememberPressScaleInteractionSource(): MutableInteractionSource = remember { MutableInteractionSource() }
 
 @Composable
-fun rememberHapticAction(onClick: () -> Unit): () -> Unit {
+fun rememberHapticAction(onClick: () -> Unit): () -> Unit =
+    rememberHapticAction(HapticFeedbackType.TextHandleMove, onClick)
+
+@Composable
+fun rememberHapticAction(type: HapticFeedbackType, onClick: () -> Unit): () -> Unit {
     val enabled = LocalHapticsEnabled.current
     val haptic = LocalHapticFeedback.current
     val action by rememberUpdatedState(onClick)
     return {
-        if (enabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (enabled) haptic.performHapticFeedback(type)
         action()
     }
 }

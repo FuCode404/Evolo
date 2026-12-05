@@ -29,6 +29,7 @@ data class UserSettings(
     val weeklyBackupReminderEnabled: Boolean = false,
     val darkTheme: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    val lastViewedReviewWeekStartEpochDay: Long? = null,
 )
 
 @Singleton
@@ -48,6 +49,7 @@ class SettingsStore @Inject constructor(
         val darkTheme = booleanPreferencesKey("dark_theme")
         val hapticsEnabled = booleanPreferencesKey("haptics_enabled")
         val aiInterviewDraft = stringPreferencesKey("ai_interview_draft")
+        val lastViewedReviewWeekStartEpochDay = longPreferencesKey("last_viewed_review_week_start")
     }
 
     val settings: Flow<UserSettings> = context.evoloSettingsDataStore.data.map { preferences ->
@@ -69,6 +71,7 @@ class SettingsStore @Inject constructor(
             weeklyBackupReminderEnabled = preferences[Keys.weeklyBackupReminderEnabled] ?: false,
             darkTheme = preferences[Keys.darkTheme] ?: true,
             hapticsEnabled = preferences[Keys.hapticsEnabled] ?: true,
+            lastViewedReviewWeekStartEpochDay = preferences[Keys.lastViewedReviewWeekStartEpochDay],
         )
     }
 
@@ -122,6 +125,10 @@ class SettingsStore @Inject constructor(
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.evoloSettingsDataStore.edit { it[Keys.hapticsEnabled] = enabled }
+    }
+
+    suspend fun markReviewViewed(weekStartEpochDay: Long) {
+        context.evoloSettingsDataStore.edit { it[Keys.lastViewedReviewWeekStartEpochDay] = weekStartEpochDay }
     }
 
     suspend fun getAiInterviewDraft(): String? =

@@ -11,6 +11,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 object EvoloTheme {
     val colors: EvoloColors
         @Composable get() = LocalEvoloColors.current
+
+    val typography: EvoloTypographyTokens
+        get() = EvoloTypographyTokens
 }
 
 @Composable
