@@ -141,6 +141,8 @@
     <string name="low_valley_dismiss">先不用</string>
     <string name="stats_title">统计</string>
     <string name="stats_heatmap">近半年</string>
+    <string name="stats_empty">安排任务后会显示统计</string>
+    <string name="stats_heatmap_no_data">近半年暂无安排</string>
     <string name="stats_weekly">每周完成率</string>
     <string name="stats_weekly_no_data">暂无可统计的周数据</string>
     <string name="stats_no_schedule">当天没有安排任务</string>
