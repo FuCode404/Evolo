@@ -1,11 +1,14 @@
 package com.evolo.app.data.ai
 
+import kotlinx.serialization.Serializable
+
 data class AiConfig(
     val baseUrl: String,
     val model: String,
     val apiKey: String,
 )
 
+@Serializable
 data class AiChatMessage(
     val role: String,
     val content: String,

@@ -3,6 +3,7 @@ package com.evolo.app.ui.interview
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.SavedStateHandle
+import kotlinx.serialization.Serializable
 import com.evolo.app.R
 import com.evolo.app.data.ai.AiChatMessage
 import com.evolo.app.data.ai.AiClient
@@ -29,11 +30,19 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+@Serializable
 data class InterviewMessage(
     val id: Int,
     val isUser: Boolean,
@@ -41,6 +50,7 @@ data class InterviewMessage(
     val options: List<String> = emptyList(),
 )
 
+@Serializable
 data class EditablePlanTask(
     val title: String,
     val note: String,
@@ -52,12 +62,14 @@ data class EditablePlanTask(
     val selected: Boolean,
 )
 
+@Serializable
 data class EditablePlanReward(
     val name: String,
     val cost: String,
     val selected: Boolean = true,
 )
 
+@Serializable
 data class InterviewPlanPreview(
     val summary: String,
     val tasks: List<EditablePlanTask>,
@@ -66,6 +78,7 @@ data class InterviewPlanPreview(
     val updates: List<EditableTaskUpdate> = emptyList(),
 )
 
+@Serializable
 data class EditableTaskUpdate(
     val taskId: Long,
     val title: String,
@@ -74,6 +87,7 @@ data class EditableTaskUpdate(
     val selected: Boolean = true,
 )
 
+@Serializable
 data class InterviewUiState(
     val messages: List<InterviewMessage> = emptyList(),
     val input: String = "",
@@ -82,6 +96,15 @@ data class InterviewUiState(
     val adopted: Boolean = false,
     val errorMessage: Int? = null,
     val preview: InterviewPlanPreview? = null,
+)
+
+@Serializable
+data class InterviewDraft(
+    val formatVersion: Int = 1,
+    val messages: List<AiChatMessage>,
+    val state: InterviewUiState,
+    val nextMessageId: Int,
+    val questionsAsked: Int,
 )
 
 @HiltViewModel
@@ -100,17 +123,78 @@ class InterviewViewModel @Inject constructor(
     private var nextMessageId = 0
     private var questionsAsked = 0
     private var currentTasks: List<TaskEntity> = emptyList()
+    private var replyJob: Job? = null
+    private var draftPersistenceJob: Job? = null
+    private var draftPersistenceEnabled = false
+    private val draftJson = Json { ignoreUnknownKeys = true }
 
     init {
         val taskId = savedStateHandle.get<String>("lowValleyTaskId")?.toLongOrNull()
-        if (taskId == null || taskId == 0L) {
-            requestReply()
-        } else {
-            viewModelScope.launch {
-                val task = taskRepository.getById(taskId)
-                if (task != null) conversation[0] = AiChatMessage("user", Prompts.lowValleyStart(task.title))
-                requestReply()
+        viewModelScope.launch { restoreOrStart(taskId) }
+    }
+
+    private suspend fun restoreOrStart(taskId: Long?) {
+        val savedDraft = runCatching { settingsStore.getAiInterviewDraft() }.getOrNull()
+        val draft = savedDraft?.let { runCatching { draftJson.decodeFromString<InterviewDraft>(it) }.getOrNull() }
+            ?.takeIf { it.formatVersion == DRAFT_FORMAT_VERSION && it.messages.isNotEmpty() }
+        currentTasks = taskRepository.getActive()
+        if (draft != null) {
+            conversation.clear()
+            conversation.addAll(draft.messages.takeLast(MAX_SAVED_MESSAGES))
+            nextMessageId = draft.nextMessageId
+            questionsAsked = draft.questionsAsked
+            _state.value = draft.state.copy(isAdopting = false, adopted = false)
+            startDraftPersistence()
+            if (draft.state.isLoading) requestReply()
+            return
+        }
+
+        settingsStore.setAiInterviewDraft(null)
+        val task = if (taskId != null && taskId != 0L) taskRepository.getById(taskId) else null
+        conversation.clear()
+        conversation += AiChatMessage("user", task?.let { Prompts.lowValleyStart(it.title) } ?: Prompts.START)
+        _state.value = InterviewUiState()
+        startDraftPersistence()
+        requestReply()
+    }
+
+    private fun startDraftPersistence() {
+        draftPersistenceEnabled = true
+        if (draftPersistenceJob?.isActive == true) return
+        draftPersistenceJob = viewModelScope.launch {
+            state.collectLatest { current ->
+                delay(DRAFT_SAVE_DEBOUNCE_MILLIS)
+                if (!draftPersistenceEnabled || conversation.isEmpty()) return@collectLatest
+                val draft = InterviewDraft(
+                    messages = conversation.toList().takeLast(MAX_SAVED_MESSAGES),
+                    state = current.copy(adopted = false, isAdopting = false),
+                    nextMessageId = nextMessageId,
+                    questionsAsked = questionsAsked,
+                )
+                runCatching { settingsStore.setAiInterviewDraft(draftJson.encodeToString(draft)) }
             }
+        }
+    }
+
+    private suspend fun clearSavedDraft() {
+        draftPersistenceEnabled = false
+        draftPersistenceJob?.cancelAndJoin()
+        draftPersistenceJob = null
+        settingsStore.setAiInterviewDraft(null)
+    }
+
+    fun startNewConversation() {
+        replyJob?.cancel()
+        viewModelScope.launch {
+            clearSavedDraft()
+            conversation.clear()
+            conversation += AiChatMessage("user", Prompts.START)
+            nextMessageId = 0
+            questionsAsked = 0
+            currentTasks = taskRepository.getActive()
+            _state.value = InterviewUiState()
+            startDraftPersistence()
+            requestReply()
         }
     }
 
@@ -186,9 +270,13 @@ class InterviewViewModel @Inject constructor(
             }
             _state.value = _state.value.copy(isAdopting = true, errorMessage = null)
             viewModelScope.launch {
-                runCatching { applyTaskUpdates(updates) }
-                    .onSuccess { _state.value = _state.value.copy(isAdopting = false, adopted = true) }
-                    .onFailure { _state.value = _state.value.copy(isAdopting = false, errorMessage = R.string.ai_plan_invalid) }
+                try {
+                    applyTaskUpdates(updates)
+                    clearSavedDraft()
+                    _state.value = _state.value.copy(isAdopting = false, adopted = true)
+                } catch (_: Exception) {
+                    _state.value = _state.value.copy(isAdopting = false, errorMessage = R.string.ai_plan_invalid)
+                }
             }
             return
         }
@@ -221,11 +309,13 @@ class InterviewViewModel @Inject constructor(
         }
         _state.value = _state.value.copy(isAdopting = true, errorMessage = null)
         viewModelScope.launch {
-            runCatching { adoptAiPlan(proposed, proposed.tasks.indices.toSet()) }
-                .onSuccess { _state.value = _state.value.copy(isAdopting = false, adopted = true) }
-                .onFailure {
+            try {
+                adoptAiPlan(proposed, proposed.tasks.indices.toSet())
+                clearSavedDraft()
+                _state.value = _state.value.copy(isAdopting = false, adopted = true)
+            } catch (_: Exception) {
                     _state.value = _state.value.copy(isAdopting = false, errorMessage = R.string.ai_plan_invalid)
-                }
+            }
         }
     }
 
@@ -265,7 +355,8 @@ class InterviewViewModel @Inject constructor(
     private fun requestReply() {
         if (_state.value.isLoading || _state.value.preview != null) return
         _state.value = _state.value.copy(isLoading = true, errorMessage = null)
-        viewModelScope.launch {
+        replyJob?.cancel()
+        replyJob = viewModelScope.launch {
             try {
                 val settings = settingsStore.get()
                 val key = secretStore.read() ?: throw AiClientException(AiFailure.CONFIGURATION)
@@ -376,5 +467,8 @@ class InterviewViewModel @Inject constructor(
 
     companion object {
         private const val MAX_QUESTIONS = 8
+        private const val MAX_SAVED_MESSAGES = 200
+        private const val DRAFT_SAVE_DEBOUNCE_MILLIS = 250L
+        private const val DRAFT_FORMAT_VERSION = 1
     }
 }

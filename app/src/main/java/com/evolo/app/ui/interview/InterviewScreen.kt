@@ -77,8 +77,17 @@ fun InterviewScreen(
             }
             Text(
                 stringResource(if (state.preview == null) R.string.ai_interview_title else R.string.ai_plan_preview),
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge,
             )
+            if (state.messages.isNotEmpty() || state.preview != null) {
+                val newConversationInteraction = rememberPressScaleInteractionSource()
+                TextButton(
+                    onClick = viewModel::startNewConversation,
+                    modifier = Modifier.pressScale(newConversationInteraction),
+                    interactionSource = newConversationInteraction,
+                ) { Text(stringResource(R.string.ai_new_conversation)) }
+            }
         }
 
         val preview = state.preview

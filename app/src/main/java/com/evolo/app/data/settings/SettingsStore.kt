@@ -47,6 +47,7 @@ class SettingsStore @Inject constructor(
         val weeklyBackupReminderEnabled = booleanPreferencesKey("weekly_backup_reminder_enabled")
         val darkTheme = booleanPreferencesKey("dark_theme")
         val hapticsEnabled = booleanPreferencesKey("haptics_enabled")
+        val aiInterviewDraft = stringPreferencesKey("ai_interview_draft")
     }
 
     val settings: Flow<UserSettings> = context.evoloSettingsDataStore.data.map { preferences ->
@@ -121,5 +122,15 @@ class SettingsStore @Inject constructor(
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.evoloSettingsDataStore.edit { it[Keys.hapticsEnabled] = enabled }
+    }
+
+    suspend fun getAiInterviewDraft(): String? =
+        context.evoloSettingsDataStore.data.first()[Keys.aiInterviewDraft]
+
+    suspend fun setAiInterviewDraft(value: String?) {
+        context.evoloSettingsDataStore.edit { preferences ->
+            if (value.isNullOrBlank()) preferences.remove(Keys.aiInterviewDraft)
+            else preferences[Keys.aiInterviewDraft] = value
+        }
     }
 }

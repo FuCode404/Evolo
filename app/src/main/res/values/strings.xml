@@ -168,6 +168,7 @@
     <string name="ai_reminder_change">提醒时间：%1$s → %2$s</string>
     <string name="not_set">未设置</string>
     <string name="ai_apply_task_updates">应用所选调整</string>
+    <string name="ai_new_conversation">新对话</string>
     <string name="reminder_status_title">提醒状态</string>
     <string name="reminder_status_ready">已就绪</string>
     <string name="reminder_status_notifications_off">通知权限未开启</string>
