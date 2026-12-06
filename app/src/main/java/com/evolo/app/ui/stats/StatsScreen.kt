@@ -87,8 +87,10 @@ import com.evolo.app.data.db.CheckInStatus
 import com.evolo.app.domain.review.DayStats
 import com.evolo.app.ui.theme.CompletionMark
 import com.evolo.app.ui.theme.EvoloTheme
+import com.evolo.app.ui.theme.EvoloSpacing
 import com.evolo.app.ui.theme.LocalMotionEnabled
 import com.evolo.app.ui.theme.Motion
+import com.evolo.app.ui.theme.screenContentPadding
 import com.evolo.app.ui.theme.RollingNumber
 import com.evolo.app.ui.theme.rememberHapticAction
 import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
@@ -124,8 +126,8 @@ fun StatsScreen(
         modifier = Modifier.fillMaxSize().semantics {
             if (snapshot == null && state.isLoading) stateDescription = loadingDescription
         },
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(32.dp),
+        contentPadding = screenContentPadding(),
+        verticalArrangement = Arrangement.spacedBy(EvoloSpacing.section),
     ) {
         item {
             StatsTopBar(
@@ -168,7 +170,7 @@ fun StatsScreen(
             item {
                 Section(title = stringResource(R.string.stats_completion_rate)) {
                     ChartRangeSelector(state.range, viewModel::setRange)
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(EvoloSpacing.lg))
                     val points = state.chartPoints
                     CompletionChart(
                         points = points,
@@ -218,9 +220,9 @@ private fun StatsTopBar(hasUnviewedReview: Boolean, onOpenReview: () -> Unit) {
                 .height(48.dp)
                 .pressScale(interaction)
                 .clickable(interactionSource = interaction, indication = null, onClick = onOpenReview)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = EvoloSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm),
         ) {
             Text(stringResource(R.string.stats_review_last_week), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
             if (hasUnviewedReview) {
@@ -232,7 +234,7 @@ private fun StatsTopBar(hasUnviewedReview: Boolean, onOpenReview: () -> Unit) {
 
 @Composable
 private fun StatsOverview(completionRate: Float?, streak: Int, points: Int) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.md)) {
         OverviewValue(
             modifier = Modifier.weight(1f),
             label = stringResource(R.string.stats_this_week),
@@ -245,7 +247,7 @@ private fun StatsOverview(completionRate: Float?, streak: Int, points: Int) {
 
 @Composable
 private fun OverviewValue(modifier: Modifier, label: String, value: String) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
         Text(label, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary, maxLines = 1)
         RollingDigits(value)
     }
@@ -283,7 +285,7 @@ private fun RollingDigits(value: String) {
 private fun Section(title: String, content: @Composable () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(title, style = EvoloTheme.typography.headline, color = EvoloTheme.colors.ink)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(EvoloSpacing.lg))
         content()
     }
 }
@@ -744,7 +746,7 @@ private fun SelectionDetails(state: StatsUiState, motionEnabled: Boolean) {
         Modifier
             .fillMaxWidth()
             .animateContentSize(if (motionEnabled) Motion.standardSpec() else snap()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(EvoloSpacing.lg),
     ) {
         if (summary == null || summary.scheduledTasks == 0) {
             Text(stringResource(R.string.stats_no_schedule), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
@@ -757,7 +759,7 @@ private fun SelectionDetails(state: StatsUiState, motionEnabled: Boolean) {
                 },
                 label = "statsSelectionDetails",
             ) { detail ->
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.lg)) {
                     val date = LocalDate.ofEpochDay(detail.startEpochDay)
                     val title = if (state.selectionUnit == StatsSelectionUnit.MONTH) {
                         stringResource(R.string.stats_month_summary, date.year, date.monthValue, detail.completedTasks, detail.scheduledTasks)
@@ -804,8 +806,8 @@ private fun StatsDayTaskRow(item: StatsDayTask) {
             },
             contentAlignment = Alignment.Center,
         ) { CompletionMark(done) }
-        Spacer(Modifier.width(14.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Spacer(Modifier.width(EvoloSpacing.md))
+        Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
             Text(item.task.title, style = EvoloTheme.typography.headline, color = EvoloTheme.colors.ink)
             Text(details, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
         }
@@ -817,7 +819,7 @@ private fun TaskRateList(items: List<TaskCompletionRate>) {
     if (items.isEmpty()) {
         Text(stringResource(R.string.stats_chart_no_data), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.lg)) {
             items.forEach { TaskRateRow(it) }
         }
     }
@@ -825,7 +827,7 @@ private fun TaskRateList(items: List<TaskCompletionRate>) {
 
 @Composable
 private fun TaskRateRow(item: TaskCompletionRate) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(item.title, modifier = Modifier.weight(1f), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
             Text("${(item.completionRate * 100).toInt()}%", style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
@@ -859,7 +861,7 @@ private fun StatsLoadingSkeleton(motionEnabled: Boolean, chart: Boolean = false,
         } else pulse.snapTo(0.12f)
     }
     val ink = EvoloTheme.colors.ink
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.lg)) {
         when {
             chart -> {
                 Box(Modifier.fillMaxWidth().height(48.dp).graphicsLayer { alpha = pulse.value }.background(EvoloTheme.colors.ink, RoundedCornerShape(18.dp)))
@@ -868,9 +870,9 @@ private fun StatsLoadingSkeleton(motionEnabled: Boolean, chart: Boolean = false,
             heatmap -> {
                 Box(Modifier.fillMaxWidth().height(184.dp).graphicsLayer { alpha = pulse.value }.background(EvoloTheme.colors.ink, RoundedCornerShape(12.dp)))
             }
-            else -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            else -> Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.md)) {
                 repeat(3) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
                         Box(Modifier.width(64.dp).height(14.dp).graphicsLayer { alpha = pulse.value }.background(ink, RoundedCornerShape(4.dp)))
                         Box(Modifier.width(72.dp).height(48.dp).graphicsLayer { alpha = pulse.value }.background(ink, RoundedCornerShape(8.dp)))
                     }

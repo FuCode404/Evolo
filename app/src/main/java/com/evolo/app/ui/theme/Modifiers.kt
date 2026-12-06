@@ -52,7 +52,7 @@ fun rememberPressScaleInteractionSource(): MutableInteractionSource = remember {
 
 @Composable
 fun rememberHapticAction(onClick: () -> Unit): () -> Unit =
-    rememberHapticAction(HapticFeedbackType.TextHandleMove, onClick)
+    rememberHapticAction(HapticFeedbackType.SegmentTick, onClick)
 
 @Composable
 fun rememberHapticAction(type: HapticFeedbackType, onClick: () -> Unit): () -> Unit {

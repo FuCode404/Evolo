@@ -67,6 +67,8 @@ class RewardRepository @Inject constructor(
         if (reward.active) rewardDao.update(reward.copy(active = false))
     }
 
+    suspend fun restore(rewardId: Long) = restore(rewardId, rewardDao)
+
     suspend fun redeem(rewardId: Long) {
         val now = Instant.now()
         val settings = settingsStore.get()
@@ -94,5 +96,14 @@ class RewardRepository @Inject constructor(
                 ),
             )
         }
+    }
+
+    companion object {
+        internal suspend fun restore(rewardId: Long, rewardDao: RewardDao) {
+            val reward = rewardDao.getById(rewardId) ?: return
+            if (!reward.active) rewardDao.update(restoredReward(reward))
+        }
+
+        internal fun restoredReward(reward: RewardEntity): RewardEntity = reward.copy(active = true)
     }
 }

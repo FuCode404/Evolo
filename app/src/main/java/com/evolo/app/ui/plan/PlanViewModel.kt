@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 
 data class PlanUiState(
     val tasks: List<TaskEntity> = emptyList(),
@@ -31,6 +33,10 @@ class PlanViewModel @Inject constructor(
 ) : ViewModel() {
     private val _message = MutableStateFlow<Int?>(null)
     val message: StateFlow<Int?> = _message
+    private val _archivedTasks = Channel<Long>(Channel.UNLIMITED)
+    val archivedTasks = _archivedTasks.receiveAsFlow()
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving
 
     val state: StateFlow<PlanUiState> = taskRepository.observeActive()
         .combine(settingsStore.settings) { tasks, _ -> PlanUiState(tasks, false) }
@@ -45,7 +51,10 @@ class PlanViewModel @Inject constructor(
         targetMinutes: Int?,
         points: Int,
         reminderTime: String,
+        onResult: (Boolean) -> Unit,
     ) {
+        if (_saving.value) return
+        _saving.value = true
         viewModelScope.launch {
             _message.value = null
             runCatching {
@@ -61,12 +70,17 @@ class PlanViewModel @Inject constructor(
                         reminderTime = reminderTime,
                     ),
                 )
+            }.onSuccess {
+                _saving.value = false
+                onResult(true)
             }.onFailure {
+                _saving.value = false
                 _message.value = if (title.isBlank()) {
                     com.evolo.app.R.string.task_title_required
                 } else {
                     com.evolo.app.R.string.action_failed
                 }
+                onResult(false)
             }
         }
     }
@@ -80,6 +94,14 @@ class PlanViewModel @Inject constructor(
                 settings.dayStartHour,
             )
             runCatching { taskRepository.archive(taskId, epochDay) }
+                .onSuccess { _archivedTasks.send(taskId) }
+                .onFailure { _message.value = com.evolo.app.R.string.action_failed }
+        }
+    }
+
+    fun restore(taskId: Long) {
+        viewModelScope.launch {
+            runCatching { taskRepository.restore(taskId) }
                 .onFailure { _message.value = com.evolo.app.R.string.action_failed }
         }
     }

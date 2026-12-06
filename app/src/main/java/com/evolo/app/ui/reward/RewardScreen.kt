@@ -1,190 +1,172 @@
 package com.evolo.app.ui.reward
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.evolo.app.R
 import com.evolo.app.data.db.RewardEntity
-import com.evolo.app.ui.theme.EvoloCorner
+import com.evolo.app.ui.components.EvoloCard
+import com.evolo.app.ui.components.EvoloDropdownMenu
+import com.evolo.app.ui.components.EvoloDropdownMenuItem
+import com.evolo.app.ui.components.EvoloPrimaryButton
+import com.evolo.app.ui.components.EvoloSecondaryButton
+import com.evolo.app.ui.components.EvoloSectionTitle
+import com.evolo.app.ui.components.EvoloTextButton
+import com.evolo.app.ui.components.EvoloTextField
+import com.evolo.app.ui.components.EvoloTimeField
+import com.evolo.app.ui.components.validateRewardEditor
+import com.evolo.app.ui.theme.EvoloSpacing
 import com.evolo.app.ui.theme.EvoloTheme
-import com.evolo.app.ui.theme.pressScale
-import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import com.evolo.app.ui.theme.RollingNumber
+import com.evolo.app.ui.theme.Motion
+import com.evolo.app.ui.theme.LocalMotionEnabled
+import com.evolo.app.ui.theme.pressScale
 import com.evolo.app.ui.theme.rememberHapticAction
+import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
+import com.evolo.app.ui.theme.screenContentPadding
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material3.ExperimentalMaterial3Api
 
 @Composable
 fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
+    val context = LocalContext.current
     val state by viewModel.state.collectAsState()
+    val saving by viewModel.saving.collectAsState()
     val message by viewModel.message.collectAsState()
-    val displayedMessage = message?.let { stringResource(it) }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbar = remember { SnackbarHostState() }
     var editingReward by remember { mutableStateOf<RewardEntity?>(null) }
-    var showEditor by remember { mutableStateOf(false) }
+    var editorOpen by rememberSaveable { mutableStateOf(false) }
     var redeemingReward by remember { mutableStateOf<RewardEntity?>(null) }
-
-    LaunchedEffect(displayedMessage) {
-        displayedMessage?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearMessage()
+    var balanceBeforeRedeem by remember { mutableIntStateOf(0) }
+    LaunchedEffect(message) {
+        message?.let { snackbar.showSnackbar(context.getString(it)); viewModel.clearMessage() }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.archivedRewards.collect { rewardId ->
+            if (snackbar.showSnackbar(context.getString(R.string.archived), context.getString(R.string.undo)) == SnackbarResult.ActionPerformed) {
+                viewModel.restore(rewardId)
+            }
         }
     }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = screenContentPadding(),
+            verticalArrangement = Arrangement.spacedBy(EvoloSpacing.section),
         ) {
-            Column {
-                Text(stringResource(R.string.points_label), style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
-                RollingNumber(state.balance)
-            }
-            val addInteraction = rememberPressScaleInteractionSource()
-            OutlinedButton(
-                onClick = { editingReward = null; showEditor = true },
-                modifier = Modifier.pressScale(addInteraction),
-                interactionSource = addInteraction,
-                shape = EvoloCorner.Control,
-                border = BorderStroke(1.dp, EvoloTheme.colors.line),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = EvoloTheme.colors.ink),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.reward_add))
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (state.rewards.isEmpty()) {
-                item(key = "reward-empty") {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
-                        Text(stringResource(R.string.reward_empty), color = EvoloTheme.colors.inkSecondary)
-                        Spacer(Modifier.height(8.dp))
-                        val emptyAddInteraction = rememberPressScaleInteractionSource()
-                        OutlinedButton(
-                            onClick = { editingReward = null; showEditor = true },
-                            modifier = Modifier.pressScale(emptyAddInteraction),
-                            interactionSource = emptyAddInteraction,
-                            shape = EvoloCorner.Control,
-                            border = BorderStroke(1.dp, EvoloTheme.colors.line),
-                        ) { Text(stringResource(R.string.reward_add)) }
-                    }
+            item(key = "reward-header") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.points_label), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+                    RollingNumber(state.balance, style = EvoloTheme.typography.display)
                 }
-            }
-            items(state.rewards, key = RewardEntity::id) { reward ->
-                androidx.compose.foundation.layout.Box(Modifier.animateItem()) {
-                RewardCard(
-                    reward = reward,
-                    balance = state.balance,
-                    onRedeem = { redeemingReward = reward },
-                    onEdit = { editingReward = reward; showEditor = true },
-                    onDeactivate = { viewModel.deactivate(reward.id) },
+                EvoloPrimaryButton(
+                    stringResource(R.string.reward_add),
+                    { editingReward = null; editorOpen = true },
+                    leading = { Icon(Icons.Outlined.Add, contentDescription = null) },
                 )
+            }
+            }
+            if (state.rewards.isEmpty()) item(key = "reward-empty") {
+                Column(Modifier.fillMaxWidth().padding(vertical = EvoloSpacing.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+                    Text(stringResource(R.string.reward_empty), color = EvoloTheme.colors.inkSecondary)
                 }
             }
-            if (state.history.isNotEmpty()) {
-                item(key = "history-title") {
-                    Text(
-                        stringResource(R.string.redemption_history),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
+            items(state.rewards.sortedWith(compareBy<RewardEntity> { state.balance < it.cost }.thenBy { it.cost }), key = RewardEntity::id) { reward ->
+                Box(Modifier.animateItem()) {
+                    RewardCard(
+                        reward = reward,
+                        balance = state.balance,
+                        onRedeem = { balanceBeforeRedeem = state.balance; redeemingReward = reward },
+                        onEdit = { editingReward = reward; editorOpen = true },
+                        onDeactivate = { viewModel.deactivate(reward.id) },
                     )
                 }
-            items(state.history, key = { "redemption-${it.redemption.id}" }) { entry ->
-                val redemption = entry.redemption
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(entry.rewardName.orEmpty(), style = MaterialTheme.typography.bodyLarge)
-                            Text(stringResource(R.string.points_value, redemption.cost), style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
-                            Text(
-                                java.time.Instant.ofEpochMilli(redemption.redeemedAt)
-                                    .atZone(java.time.ZoneId.systemDefault())
-                                    .format(java.time.format.DateTimeFormatter.ofPattern("M月d日")),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EvoloTheme.colors.inkSecondary,
-                            )
-                        }
+            }
+            item(key = "history-title") { EvoloSectionTitle(stringResource(R.string.redemption_history)) }
+            if (state.history.isEmpty()) {
+                item(key = "history-empty") { Text(stringResource(R.string.reward_empty_history), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary) }
+            } else items(state.history, key = { "redemption-${it.redemption.id}" }) { entry ->
+                Column {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(EvoloTheme.colors.line))
+                    Column(Modifier.fillMaxWidth().padding(vertical = EvoloSpacing.md), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
+                        Text(entry.rewardName.orEmpty(), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
+                        Text(stringResource(R.string.points_spent, entry.redemption.cost), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+                        Text(
+                            java.time.Instant.ofEpochMilli(entry.redemption.redeemedAt).atZone(java.time.ZoneId.systemDefault())
+                                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy年M月d日")),
+                            style = EvoloTheme.typography.caption,
+                            color = EvoloTheme.colors.inkSecondary,
+                        )
                     }
                 }
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
-    SnackbarHost(
-        hostState = snackbarHostState,
-        modifier = Modifier.align(Alignment.BottomCenter),
-    )
-    }
-
-    if (showEditor) {
-        RewardEditorDialog(
-            reward = editingReward,
-            onDismiss = { showEditor = false },
-            onSave = { name, cost, note ->
-                viewModel.save(editingReward?.id, name, cost, note)
-                showEditor = false
-            },
-        )
+    if (editorOpen) RewardEditorSheet(editingReward, saving, onDismiss = { if (!saving) editorOpen = false }) { name, cost, note ->
+        viewModel.save(editingReward?.id, name, cost, note) { success ->
+            if (success) editorOpen = false
+        }
     }
     redeemingReward?.let { reward ->
         AlertDialog(
             onDismissRequest = { redeemingReward = null },
-            title = { Text(stringResource(R.string.redeem_confirm, reward.name)) },
-            confirmButton = {
-                val redeemInteraction = rememberPressScaleInteractionSource()
-                TextButton(onClick = rememberHapticAction { viewModel.redeem(reward.id); redeemingReward = null }, modifier = Modifier.pressScale(redeemInteraction), interactionSource = redeemInteraction) {
-                    Text(stringResource(R.string.redeem))
+            title = { Text(stringResource(R.string.redeem_confirmation_title), style = EvoloTheme.typography.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+                    Text(stringResource(R.string.redeem_balance_change, reward.cost, reward.name), style = EvoloTheme.typography.body)
+                    Text(stringResource(R.string.redeem_balance_values, balanceBeforeRedeem, (balanceBeforeRedeem - reward.cost).coerceAtLeast(0)), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
                 }
             },
-            dismissButton = {
-                val cancelInteraction = rememberPressScaleInteractionSource()
-                TextButton(onClick = { redeemingReward = null }, modifier = Modifier.pressScale(cancelInteraction), interactionSource = cancelInteraction) { Text(stringResource(R.string.cancel)) }
+            confirmButton = {
+                EvoloPrimaryButton(stringResource(R.string.redeem), rememberHapticAction(HapticFeedbackType.Confirm) {
+                    viewModel.redeem(reward.id) { success -> if (success) redeemingReward = null }
+                })
             },
+            dismissButton = { EvoloTextButton(stringResource(R.string.cancel), { redeemingReward = null }) },
             containerColor = EvoloTheme.colors.surface,
         )
     }
@@ -200,92 +182,66 @@ private fun RewardCard(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val affordable = balance >= reward.cost
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = EvoloCorner.Card,
-        colors = CardDefaults.cardColors(containerColor = EvoloTheme.colors.surface),
-        border = BorderStroke(1.dp, EvoloTheme.colors.line),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(reward.name, style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(2.dp))
-                Text(stringResource(R.string.points_value, reward.cost), style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
-                if (!affordable) {
-                    Text(
-                        stringResource(R.string.not_enough_points, reward.cost - balance),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = EvoloTheme.colors.inkSecondary,
-                    )
+    EvoloCard {
+        Column(Modifier.fillMaxWidth().padding(EvoloSpacing.lg), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(reward.name, modifier = Modifier.weight(1f), style = EvoloTheme.typography.headline, color = EvoloTheme.colors.ink)
+                Box {
+                    val interaction = rememberPressScaleInteractionSource()
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.pressScale(interaction), interactionSource = interaction) {
+                Icon(Icons.Outlined.MoreHoriz, contentDescription = stringResource(R.string.reward_options))
+                    }
+                    EvoloDropdownMenu(menuExpanded, { menuExpanded = false }) {
+                        EvoloDropdownMenuItem(stringResource(R.string.reward_edit), { menuExpanded = false; onEdit() }, leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) })
+                        EvoloDropdownMenuItem(
+                            stringResource(R.string.archive),
+                            { menuExpanded = false; onDeactivate() },
+                            leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
+                        )
+                    }
                 }
             }
-            val redeemInteraction = rememberPressScaleInteractionSource()
-            TextButton(onClick = onRedeem, modifier = Modifier.pressScale(redeemInteraction), interactionSource = redeemInteraction, enabled = affordable) {
-                Text(stringResource(R.string.redeem))
+            Text(stringResource(R.string.points_value, reward.cost), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(EvoloTheme.colors.ink.copy(alpha = 0.08f))) {
+                val progress by animateFloatAsState(
+                    (balance.toFloat() / reward.cost).coerceIn(0f, 1f),
+                    animationSpec = if (LocalMotionEnabled.current) Motion.standardSpec<Float>() else androidx.compose.animation.core.snap(),
+                    label = "rewardProgress",
+                )
+                Box(Modifier.fillMaxWidth(progress).fillMaxSize().clip(CircleShape).background(EvoloTheme.colors.ink))
             }
-            androidx.compose.foundation.layout.Box {
-                val menuInteraction = rememberPressScaleInteractionSource()
-                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.pressScale(menuInteraction), interactionSource = menuInteraction) {
-                    Icon(Icons.Filled.MoreHoriz, contentDescription = stringResource(R.string.reward_options))
-                }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    val editInteraction = rememberPressScaleInteractionSource()
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.reward_edit)) },
-                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                        onClick = { menuExpanded = false; onEdit() },
-                        modifier = Modifier.pressScale(editInteraction),
-                        interactionSource = editInteraction,
-                    )
-                    val archiveInteraction = rememberPressScaleInteractionSource()
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.archive)) },
-                        onClick = { menuExpanded = false; onDeactivate() },
-                        modifier = Modifier.pressScale(archiveInteraction),
-                        interactionSource = archiveInteraction,
-                    )
-                }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (affordable) stringResource(R.string.redeemable_progress, minOf(balance, reward.cost), reward.cost)
+                    else stringResource(R.string.not_enough_points, reward.cost - balance),
+                    modifier = Modifier.weight(1f),
+                    style = EvoloTheme.typography.caption,
+                    color = EvoloTheme.colors.inkSecondary,
+                )
+                if (affordable) EvoloPrimaryButton(stringResource(R.string.redeem), onRedeem)
+                else EvoloSecondaryButton(stringResource(R.string.redeem), onRedeem, enabled = false)
             }
         }
     }
 }
 
 @Composable
-private fun RewardEditorDialog(
-    reward: RewardEntity?,
-    onDismiss: () -> Unit,
-    onSave: (String, Int?, String) -> Unit,
-) {
-    var name by remember(reward?.id) { mutableStateOf(reward?.name.orEmpty()) }
-    var cost by remember(reward?.id) { mutableStateOf(reward?.cost?.toString().orEmpty()) }
-    var note by remember(reward?.id) { mutableStateOf(reward?.note.orEmpty()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (reward == null) R.string.reward_add else R.string.reward_edit)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.reward_name)) }, singleLine = true)
-                OutlinedTextField(
-                    value = cost,
-                    onValueChange = { cost = it.filter(Char::isDigit).take(7) },
-                    label = { Text(stringResource(R.string.reward_cost)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.task_note)) }, minLines = 2)
-            }
-        },
-        confirmButton = {
-            val saveInteraction = rememberPressScaleInteractionSource()
-            TextButton(onClick = { onSave(name, cost.toIntOrNull(), note) }, modifier = Modifier.pressScale(saveInteraction), interactionSource = saveInteraction) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = {
-            val cancelInteraction = rememberPressScaleInteractionSource()
-            TextButton(onClick = onDismiss, modifier = Modifier.pressScale(cancelInteraction), interactionSource = cancelInteraction) { Text(stringResource(R.string.cancel)) }
-        },
-        containerColor = EvoloTheme.colors.surface,
-    )
+@OptIn(ExperimentalMaterial3Api::class)
+private fun RewardEditorSheet(reward: RewardEntity?, saving: Boolean, onDismiss: () -> Unit, onSave: (String, Int?, String) -> Unit) {
+    var name by rememberSaveable(reward?.id) { mutableStateOf(reward?.name.orEmpty()) }
+    var cost by rememberSaveable(reward?.id) { mutableStateOf(reward?.cost?.toString().orEmpty()) }
+    var note by rememberSaveable(reward?.id) { mutableStateOf(reward?.note.orEmpty()) }
+    val errors = validateRewardEditor(name, cost)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = EvoloTheme.colors.surface) {
+        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = EvoloSpacing.xl, vertical = EvoloSpacing.lg), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md)) {
+            Text(stringResource(if (reward == null) R.string.reward_add else R.string.reward_edit), style = EvoloTheme.typography.title)
+            EvoloTextField(name, { name = it }, stringResource(R.string.reward_name), enabled = !saving,
+                supportingText = errors.name?.let { stringResource(it) }, isError = errors.name != null)
+            EvoloTextField(cost, { cost = it.filter(Char::isDigit).take(7) }, stringResource(R.string.reward_cost), enabled = !saving,
+                suffix = stringResource(R.string.points_unit), supportingText = errors.cost?.let { stringResource(it) }, isError = errors.cost != null)
+            EvoloTextField(note, { note = it }, stringResource(R.string.task_note), enabled = !saving, singleLine = false, minLines = 2)
+            EvoloPrimaryButton(stringResource(R.string.save), { onSave(name, cost.toIntOrNull(), note) }, enabled = errors.isValid && !saving)
+            EvoloTextButton(stringResource(R.string.cancel), onDismiss, enabled = !saving, modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+    }
 }

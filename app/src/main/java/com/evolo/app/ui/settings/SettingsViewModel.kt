@@ -69,27 +69,28 @@ class SettingsViewModel @Inject constructor(
             val errors = mutableMapOf<SettingsRuleField, Int>()
             val saved = mutableSetOf<SettingsRuleField>()
             val previousTimes = settingsStore.get().reminderTimes
+            val invalidFields = SettingsInputRules.invalidRuleFields(dayStartHour, leaveQuota, dailyBonus, times)
 
-            if (!SettingsInputRules.isValidDayStartHour(dayStartHour)) {
+            if (SettingsRuleField.DAY_START in invalidFields) {
                 errors[SettingsRuleField.DAY_START] = com.evolo.app.R.string.settings_day_start_invalid
             } else saveField(SettingsRuleField.DAY_START, errors, saved) {
                 settingsStore.setDayStartHour(dayStartHour)
             }
 
-            if (!SettingsInputRules.isValidLeaveQuota(leaveQuota)) {
+            if (SettingsRuleField.LEAVE_QUOTA in invalidFields) {
                 errors[SettingsRuleField.LEAVE_QUOTA] = com.evolo.app.R.string.settings_leave_quota_invalid
             } else saveField(SettingsRuleField.LEAVE_QUOTA, errors, saved) {
                 settingsStore.setMonthlyLeaveQuota(leaveQuota)
             }
 
-            if (!SettingsInputRules.isValidDailyBonus(dailyBonus)) {
+            if (SettingsRuleField.DAILY_BONUS in invalidFields) {
                 errors[SettingsRuleField.DAILY_BONUS] = com.evolo.app.R.string.settings_daily_bonus_invalid
             } else saveField(SettingsRuleField.DAILY_BONUS, errors, saved) {
                 settingsStore.setDailyBonusPoints(dailyBonus)
             }
 
             val normalizedTimes = SettingsInputRules.normalizeReminderTimes(times)
-            if (normalizedTimes == null) {
+            if (SettingsRuleField.REMINDERS in invalidFields || normalizedTimes == null) {
                 errors[SettingsRuleField.REMINDERS] = com.evolo.app.R.string.reminder_time_invalid
             } else {
                 val remindersSaved = runCatching { settingsStore.setReminderTimes(normalizedTimes) }
@@ -185,7 +186,10 @@ class SettingsViewModel @Inject constructor(
     fun exportBackup(uri: Uri) {
         viewModelScope.launch {
             runCatching { backupRepository.exportTo(uri) }
-                .onSuccess { _message.value = com.evolo.app.R.string.backup_exported }
+                .onSuccess {
+                    settingsStore.markBackupExported(System.currentTimeMillis())
+                    _message.value = com.evolo.app.R.string.backup_exported
+                }
                 .onFailure { _message.value = com.evolo.app.R.string.backup_failed }
         }
     }
@@ -193,7 +197,17 @@ class SettingsViewModel @Inject constructor(
     fun importBackup(uri: Uri) {
         viewModelScope.launch {
             runCatching { backupRepository.importFrom(uri) }
-                .onSuccess { _message.value = com.evolo.app.R.string.backup_imported }
+                .onSuccess {
+                    val imported = settingsStore.get()
+                    _settings.value = imported
+                    val current = _saveFeedback.value
+                    _saveFeedback.value = current.copy(
+                        revision = current.revision + 1,
+                        savedFields = SettingsRuleField.entries.toSet(),
+                        savedSettings = imported,
+                    )
+                    _message.value = com.evolo.app.R.string.backup_imported
+                }
                 .onFailure { _message.value = com.evolo.app.R.string.backup_failed }
         }
     }

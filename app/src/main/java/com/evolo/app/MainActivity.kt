@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Bundle
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.WindowManager
 import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
         var settingsLoaded = false
         splash.setKeepOnScreenCondition { !settingsLoaded }
         enableEdgeToEdge()
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         lifecycleScope.launch {
             val initialSettings = runCatching { settingsStore.get() }.getOrDefault(UserSettings())
             setContent {

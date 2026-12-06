@@ -43,9 +43,17 @@ class SettingsInputRulesTest {
 
     @Test
     fun `invalid reminder does not invalidate the other rule values`() {
-        assertTrue(SettingsInputRules.isValidDayStartHour(9))
-        assertTrue(SettingsInputRules.isValidLeaveQuota(2))
-        assertTrue(SettingsInputRules.isValidDailyBonus(5))
-        assertNull(SettingsInputRules.normalizeReminderTimes(listOf("9:30", "9:3")))
+        assertEquals(
+            setOf(SettingsRuleField.REMINDERS),
+            SettingsInputRules.invalidRuleFields(9, 2, 5, listOf("9:30", "9:3")),
+        )
+    }
+
+    @Test
+    fun `invalid numeric setting leaves other fields valid`() {
+        assertEquals(
+            setOf(SettingsRuleField.DAY_START),
+            SettingsInputRules.invalidRuleFields(24, 2, 5, listOf("9:30", "")),
+        )
     }
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +64,7 @@ fun CompletionMark(checked: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun RollingNumber(value: Int, style: TextStyle = MaterialTheme.typography.displayLarge) {
+fun RollingNumber(value: Int, style: TextStyle = EvoloTypographyTokens.display) {
     val enabled = LocalMotionEnabled.current
     AnimatedContent(
         targetState = value,

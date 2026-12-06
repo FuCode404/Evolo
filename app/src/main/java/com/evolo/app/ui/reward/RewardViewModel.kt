@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 
 data class RewardUiState(
     val balance: Int = 0,
@@ -30,6 +32,10 @@ class RewardViewModel @Inject constructor(
 ) : ViewModel() {
     private val _message = MutableStateFlow<Int?>(null)
     val message: StateFlow<Int?> = _message
+    private val _archivedRewards = Channel<Long>(Channel.UNLIMITED)
+    val archivedRewards = _archivedRewards.receiveAsFlow()
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving
 
     val state: StateFlow<RewardUiState> = combine(
         pointsRepository.balance,
@@ -38,35 +44,50 @@ class RewardViewModel @Inject constructor(
     ) { balance, rewards, history -> RewardUiState(balance, rewards, history) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RewardUiState())
 
-    fun save(id: Long?, name: String, cost: Int?, note: String) {
+    fun save(id: Long?, name: String, cost: Int?, note: String, onResult: (Boolean) -> Unit) {
+        if (_saving.value) return
+        _saving.value = true
         viewModelScope.launch {
             _message.value = null
-            if (cost == null || name.isBlank()) {
+            if (cost == null || cost <= 0 || name.isBlank()) {
                 _message.value = com.evolo.app.R.string.reward_fields_required
+                _saving.value = false
+                onResult(false)
                 return@launch
             }
             runCatching { rewardRepository.save(RewardInput(id, name, cost, note)) }
-                .onFailure { _message.value = com.evolo.app.R.string.action_failed }
+                .onSuccess { _saving.value = false; onResult(true) }
+                .onFailure { _saving.value = false; _message.value = com.evolo.app.R.string.action_failed; onResult(false) }
         }
     }
 
     fun deactivate(rewardId: Long) {
         viewModelScope.launch {
             runCatching { rewardRepository.deactivate(rewardId) }
+                .onSuccess { _archivedRewards.send(rewardId) }
                 .onFailure { _message.value = com.evolo.app.R.string.action_failed }
         }
     }
 
-    fun redeem(rewardId: Long) {
+    fun restore(rewardId: Long) {
+        viewModelScope.launch {
+            runCatching { rewardRepository.restore(rewardId) }
+                .onFailure { _message.value = com.evolo.app.R.string.action_failed }
+        }
+    }
+
+    fun redeem(rewardId: Long, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             _message.value = null
             runCatching { rewardRepository.redeem(rewardId) }
+                .onSuccess { _message.value = com.evolo.app.R.string.reward_redeemed; onResult(true) }
                 .onFailure { error ->
                     _message.value = if (error is InsufficientPointsException) {
                         com.evolo.app.R.string.points_insufficient
                     } else {
                         com.evolo.app.R.string.action_failed
                     }
+                    onResult(false)
                 }
         }
     }

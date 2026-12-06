@@ -1,6 +1,7 @@
 package com.evolo.app.ui.nav
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,29 +14,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.outlined.ViewList
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.Today
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.evolo.app.ui.theme.EvoloSpacing
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.NavHostController
@@ -72,11 +68,11 @@ import com.evolo.app.ui.stats.StatsScreen
 import com.evolo.app.ui.review.ReviewScreen
 
 private val tabs = listOf(
-    AppTab("today", R.string.tab_today, Icons.Outlined.Today, Icons.Filled.Today),
-    AppTab("plan", R.string.tab_plan, Icons.AutoMirrored.Outlined.ViewList, Icons.AutoMirrored.Filled.ViewList),
-    AppTab("reward", R.string.tab_reward, Icons.Outlined.CardGiftcard, Icons.Filled.CardGiftcard),
-    AppTab("stats", R.string.tab_stats, Icons.Outlined.BarChart, Icons.Filled.BarChart),
-    AppTab("settings", R.string.tab_settings, Icons.Outlined.Tune, Icons.Filled.Tune),
+    AppTab("today", R.string.tab_today, Icons.Outlined.Today, Icons.Outlined.Today),
+    AppTab("plan", R.string.tab_plan, Icons.AutoMirrored.Outlined.ViewList, Icons.AutoMirrored.Outlined.ViewList),
+    AppTab("reward", R.string.tab_reward, Icons.Outlined.CardGiftcard, Icons.Outlined.CardGiftcard),
+    AppTab("stats", R.string.tab_stats, Icons.Outlined.BarChart, Icons.Outlined.BarChart),
+    AppTab("settings", R.string.tab_settings, Icons.Outlined.Tune, Icons.Outlined.Tune),
 )
 
 @Composable
@@ -90,9 +86,8 @@ fun EvoloNavigation() {
     val currentRoute = backStackEntry?.destination?.route ?: tabs.first().route
 
     Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+        modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = EvoloTheme.colors.background,
         bottomBar = {
             if (tabs.any { it.route == currentRoute }) {
@@ -103,7 +98,7 @@ fun EvoloNavigation() {
         NavHost(
             navController = navController,
             startDestination = tabs.first().route,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding()),
             enterTransition = {
                 fadeIn(fadeAnimation) + slideInVertically(
                     initialOffsetY = { 12 },
@@ -183,9 +178,10 @@ fun EvoloNavigation() {
 private fun NavHostController.navigateToTab(route: String) {
     navigate(route) {
         popUpTo(graph.findStartDestination().id) {
-            saveState = false
+            saveState = true
         }
         launchSingleTop = true
+        restoreState = true
     }
 }
 
@@ -199,20 +195,21 @@ private fun EvoloBottomBar(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .height(EvoloSpacing.section * 2)
             .background(EvoloTheme.colors.background),
     ) {
         val tabWidth = maxWidth / tabs.size
         val indicatorX by animateDpAsState(
-            targetValue = (tabWidth - 56.dp) / 2 + tabWidth * selectedIndex,
+            targetValue = (tabWidth - EvoloSpacing.section * 1.75f) / 2 + tabWidth * selectedIndex,
             animationSpec = if (LocalMotionEnabled.current) Motion.Standard else snap(),
             label = "selectedTabIndicator",
         )
 
         Box(
             modifier = Modifier
-                .offset(x = indicatorX, y = 16.dp)
-                .size(width = 56.dp, height = 32.dp)
+                .offset(x = indicatorX, y = EvoloSpacing.lg)
+                .size(width = EvoloSpacing.section * 1.75f, height = EvoloSpacing.xxl + EvoloSpacing.sm)
                 .background(EvoloTheme.colors.ink, CircleShape),
         )
 
@@ -220,6 +217,11 @@ private fun EvoloBottomBar(
             tabs.forEachIndexed { index, tab ->
                 val selected = index == selectedIndex
                 val label = stringResource(tab.label)
+                val iconTint by animateColorAsState(
+                    targetValue = if (selected) EvoloTheme.colors.background else EvoloTheme.colors.inkSecondary,
+                    animationSpec = if (LocalMotionEnabled.current) Motion.fadeSpec() else snap(),
+                    label = "tabIconTint",
+                )
 
                 Box(
                     modifier = Modifier
@@ -235,7 +237,7 @@ private fun EvoloBottomBar(
                     Icon(
                         imageVector = if (selected) tab.selectedIcon else tab.icon,
                         contentDescription = null,
-                        tint = if (selected) EvoloTheme.colors.background else EvoloTheme.colors.inkSecondary,
+                        tint = iconTint,
                     )
                 }
             }
@@ -248,9 +250,9 @@ private fun ShellScreen(title: String) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+            .padding(horizontal = EvoloSpacing.xl, vertical = EvoloSpacing.xxl),
     ) {
-        Text(text = title, style = MaterialTheme.typography.titleLarge)
+        Text(text = title, style = EvoloTheme.typography.title)
         Spacer(modifier = Modifier.weight(1f))
     }
 }

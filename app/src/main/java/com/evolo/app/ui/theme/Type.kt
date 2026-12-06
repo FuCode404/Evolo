@@ -21,6 +21,11 @@ internal val EvoloTypography = Typography(
     headlineSmall = TextStyle(fontSize = 17.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium),
     bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal),
     labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
+    labelLarge = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
+    titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal),
+    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal),
 )
 
 object EvoloTypographyTokens {
@@ -29,4 +34,9 @@ object EvoloTypographyTokens {
     val headline get() = EvoloTypography.headlineSmall
     val body get() = EvoloTypography.bodyLarge
     val caption get() = EvoloTypography.labelSmall
+    val labelLarge get() = EvoloTypography.labelLarge
+    val labelMedium get() = EvoloTypography.labelMedium
+    val titleMedium get() = EvoloTypography.titleMedium
+    val bodyMedium get() = EvoloTypography.bodyMedium
+    val bodySmall get() = EvoloTypography.bodySmall
 }

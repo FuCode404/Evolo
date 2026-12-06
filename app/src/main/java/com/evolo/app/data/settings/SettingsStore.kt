@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +31,7 @@ data class UserSettings(
     val darkTheme: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val lastViewedReviewWeekStartEpochDay: Long? = null,
+    val lastBackupAtEpochMillis: Long? = null,
 )
 
 @Singleton
@@ -50,6 +52,7 @@ class SettingsStore @Inject constructor(
         val hapticsEnabled = booleanPreferencesKey("haptics_enabled")
         val aiInterviewDraft = stringPreferencesKey("ai_interview_draft")
         val lastViewedReviewWeekStartEpochDay = longPreferencesKey("last_viewed_review_week_start")
+        val lastBackupAtEpochMillis = longPreferencesKey("last_backup_at_epoch_millis")
     }
 
     val settings: Flow<UserSettings> = context.evoloSettingsDataStore.data.map { preferences ->
@@ -72,6 +75,7 @@ class SettingsStore @Inject constructor(
             darkTheme = preferences[Keys.darkTheme] ?: true,
             hapticsEnabled = preferences[Keys.hapticsEnabled] ?: true,
             lastViewedReviewWeekStartEpochDay = preferences[Keys.lastViewedReviewWeekStartEpochDay],
+            lastBackupAtEpochMillis = preferences[Keys.lastBackupAtEpochMillis],
         )
     }
 
@@ -94,7 +98,7 @@ class SettingsStore @Inject constructor(
 
     suspend fun setReminderTimes(times: List<String>) {
         require(times.size <= 2)
-        val normalized = times.map { LocalTime.parse(it).toString() }.distinct()
+        val normalized = times.map { LocalTime.parse(it).format(DateTimeFormatter.ofPattern("HH:mm")) }.distinct()
         context.evoloSettingsDataStore.edit {
             it[Keys.reminderTimes] = normalized.joinToString(",")
         }
@@ -129,6 +133,10 @@ class SettingsStore @Inject constructor(
 
     suspend fun markReviewViewed(weekStartEpochDay: Long) {
         context.evoloSettingsDataStore.edit { it[Keys.lastViewedReviewWeekStartEpochDay] = weekStartEpochDay }
+    }
+
+    suspend fun markBackupExported(epochMillis: Long) {
+        context.evoloSettingsDataStore.edit { it[Keys.lastBackupAtEpochMillis] = epochMillis }
     }
 
     suspend fun getAiInterviewDraft(): String? =

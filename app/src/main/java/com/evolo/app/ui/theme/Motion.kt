@@ -6,6 +6,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ object Motion {
 
     fun <T> standardSpec(): SpringSpec<T> = spring(dampingRatio = 0.8f, stiffness = 400f)
     fun <T> gentleSpec(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 200f)
+    fun <T> fadeSpec(): TweenSpec<T> = tween(durationMillis = 120, easing = FastOutSlowInEasing)
 }
 
 val LocalMotionEnabled = staticCompositionLocalOf { true }

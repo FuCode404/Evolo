@@ -84,6 +84,8 @@ class TaskRepository @Inject constructor(
         reminderScheduler.replaceSchedule(previousReminderTimes)
     }
 
+    suspend fun restore(taskId: Long) = restore(taskId, taskDao, reminderScheduler::replaceSchedule)
+
     suspend fun move(taskId: Long, offset: Int) {
         val tasks = taskDao.getActive()
         val from = tasks.indexOfFirst { it.id == taskId }
@@ -96,5 +98,17 @@ class TaskRepository @Inject constructor(
         reordered.forEachIndexed { index, task ->
             if (task.sortOrder != index) taskDao.update(task.copy(sortOrder = index))
         }
+    }
+
+    companion object {
+        internal suspend fun restore(taskId: Long, taskDao: TaskDao, reschedule: suspend (Collection<String>) -> Unit) {
+            val task = taskDao.getById(taskId) ?: return
+            if (!task.archived) return
+            val previousTimes = taskDao.getActive().mapNotNull(TaskEntity::reminderTime)
+            taskDao.update(restoredTask(task))
+            reschedule(previousTimes)
+        }
+
+        internal fun restoredTask(task: TaskEntity): TaskEntity = task.copy(archived = false, archivedAtEpochDay = null)
     }
 }

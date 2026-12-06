@@ -27,6 +27,7 @@ import com.evolo.app.domain.ai.ProposedTask
 import com.evolo.app.domain.ai.ValidatedPlan
 import com.evolo.app.domain.ai.ValidatedTaskUpdate
 import com.evolo.app.domain.ai.ValidatedTaskUpdates
+import com.evolo.app.ui.settings.SettingsInputRules
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,6 +100,17 @@ data class InterviewUiState(
     val adopted: Boolean = false,
     val errorMessage: Int? = null,
     val preview: InterviewPlanPreview? = null,
+    val newConversationConfirmationPending: Boolean = false,
+    val questionsAsked: Int = 0,
+    val questionNumber: Int = 0,
+    val maxQuestions: Int = 8,
+    val expandedTaskIndices: Set<Int> = emptySet(),
+)
+
+internal fun InterviewUiState.restoreQuestionProgress(questionsAsked: Int, maxQuestions: Int = 8) = copy(
+    questionsAsked = questionsAsked,
+    questionNumber = questionsAsked,
+    maxQuestions = maxQuestions,
 )
 
 @Serializable
@@ -147,7 +159,13 @@ class InterviewViewModel @Inject constructor(
             conversation.addAll(draft.messages.takeLast(MAX_SAVED_MESSAGES))
             nextMessageId = draft.nextMessageId
             questionsAsked = draft.questionsAsked
-            _state.value = draft.state.copy(isAdopting = false, adopted = false)
+            _state.value = draft.state.restoreQuestionProgress(
+                questionsAsked = questionsAsked,
+                maxQuestions = MAX_QUESTIONS,
+            ).copy(
+                isAdopting = false,
+                adopted = false,
+            )
             startDraftPersistence()
             if (draft.state.isLoading) requestReply()
             return
@@ -236,8 +254,31 @@ class InterviewViewModel @Inject constructor(
         }
     }
 
+    fun requestNewConversation() {
+        if (_state.value.messages.isEmpty() && _state.value.preview == null) startNewConversation()
+        else _state.value = _state.value.copy(newConversationConfirmationPending = true)
+    }
+
+    fun cancelNewConversation() {
+        _state.value = _state.value.copy(newConversationConfirmationPending = false)
+    }
+
+    fun confirmNewConversation() {
+        if (!_state.value.newConversationConfirmationPending) return
+        _state.value = _state.value.copy(newConversationConfirmationPending = false)
+        startNewConversation()
+    }
+
     fun updateInput(value: String) {
         _state.value = _state.value.copy(input = value)
+    }
+
+    fun toggleTaskExpanded(index: Int) {
+        val current = _state.value
+        val expanded = current.expandedTaskIndices.toMutableSet().apply {
+            if (!add(index)) remove(index)
+        }
+        _state.value = current.copy(expandedTaskIndices = expanded)
     }
 
     fun sendAnswer(answer: String = _state.value.input) {
@@ -295,9 +336,9 @@ class InterviewViewModel @Inject constructor(
         if (preview.updates.isNotEmpty()) {
             val updates = runCatching {
                 val selected = preview.updates.filter(EditableTaskUpdate::selected).map { update ->
-                    require(update.reminderTime.matches(Regex("(?:[01]\\d|2[0-3]):[0-5]\\d")))
+                    val reminder = requireNotNull(SettingsInputRules.normalizeReminderTime(update.reminderTime))
                     currentTasks.first { it.id == update.taskId }.let { task ->
-                        ValidatedTaskUpdate(task.id, task.title, task.reminderTime, update.reminderTime)
+                        ValidatedTaskUpdate(task.id, task.title, task.reminderTime, reminder)
                     }
                 }
                 require(selected.isNotEmpty())
@@ -331,7 +372,7 @@ class InterviewViewModel @Inject constructor(
                         weekdays = task.weekdays,
                         targetMinutes = minutes,
                         points = points,
-                        reminderTime = task.reminderTime,
+                        reminderTime = task.reminderTime.takeIf(String::isNotBlank)?.let(SettingsInputRules::normalizeReminderTime),
                     )
                 },
                 rewards = preview.rewards.filter(EditablePlanReward::selected).map { reward ->
@@ -415,6 +456,9 @@ class InterviewViewModel @Inject constructor(
                         questionsAsked++
                         _state.value = _state.value.copy(
                             isLoading = false,
+                            questionsAsked = questionsAsked,
+                            questionNumber = questionsAsked,
+                            maxQuestions = MAX_QUESTIONS,
                             messages = _state.value.messages + InterviewMessage(
                                 id = nextMessageId++,
                                 isUser = false,

@@ -1,26 +1,37 @@
 package com.evolo.app.ui.plan
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -28,12 +39,11 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,19 +52,35 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import android.app.TimePickerDialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.evolo.app.R
 import com.evolo.app.data.db.ScheduleType
 import com.evolo.app.data.db.TaskEntity
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
+import com.evolo.app.ui.theme.EvoloSpacing
 import com.evolo.app.ui.theme.pressScale
 import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
+import com.evolo.app.ui.theme.screenContentPadding
+import com.evolo.app.ui.components.EvoloCard
+import com.evolo.app.ui.components.EvoloDropdownMenu
+import com.evolo.app.ui.components.EvoloDropdownMenuItem
+import com.evolo.app.ui.components.EvoloPrimaryButton
+import com.evolo.app.ui.components.EvoloSecondaryButton
+import com.evolo.app.ui.components.EvoloSegmented
+import com.evolo.app.ui.components.EvoloSectionTitle
+import com.evolo.app.ui.components.EvoloTextButton
+import com.evolo.app.ui.components.EvoloTextField
+import com.evolo.app.ui.components.EvoloTimeField
+import com.evolo.app.ui.components.validateTaskEditor
+import com.evolo.app.ui.settings.SettingsInputRules
 import java.time.LocalTime
 
 private val weekdayLabels = listOf(
@@ -74,10 +100,16 @@ fun PlanScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val message by viewModel.message.collectAsState()
+    val saving by viewModel.saving.collectAsState()
     val displayedMessage = message?.let { stringResource(it) }
     val snackbarHostState = remember { SnackbarHostState() }
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showTaskDialog by remember { mutableStateOf(false) }
+    var sortingMode by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(state.tasks.size) {
+        if (state.tasks.size <= 1) sortingMode = false
+    }
 
     LaunchedEffect(displayedMessage) {
         displayedMessage?.let {
@@ -85,56 +117,72 @@ fun PlanScreen(
             viewModel.clearMessage()
         }
     }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(stringResource(R.string.tab_plan), style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val aiInteraction = rememberPressScaleInteractionSource()
-                OutlinedButton(
-                    onClick = onStartInterview,
-                    modifier = Modifier.pressScale(aiInteraction),
-                    interactionSource = aiInteraction,
-                    shape = EvoloCorner.Control,
-                    border = BorderStroke(1.dp, EvoloTheme.colors.line),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = EvoloTheme.colors.ink),
-                ) { Text(stringResource(R.string.ai_plan)) }
-                val addInteraction = rememberPressScaleInteractionSource()
-                IconButton(
-                    onClick = { editingTask = null; showTaskDialog = true },
-                    modifier = Modifier.pressScale(addInteraction),
-                    interactionSource = addInteraction,
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.task_add))
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-
-        if (state.tasks.isEmpty() && !state.isLoading) {
-            Text(stringResource(R.string.task_empty), color = EvoloTheme.colors.inkSecondary)
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(state.tasks, key = TaskEntity::id) { task ->
-                    Box(Modifier.animateItem()) {
-                    TaskPlanCard(
-                        task = task,
-                        onEdit = { editingTask = task; showTaskDialog = true },
-                        onArchive = { viewModel.archive(task.id) },
-                        onMoveUp = { viewModel.move(task.id, -1) },
-                        onMoveDown = { viewModel.move(task.id, 1) },
-                    )
-                    }
-                }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.archivedTasks.collect { taskId ->
+            if (snackbarHostState.showSnackbar(context.getString(R.string.archived), context.getString(R.string.undo)) == SnackbarResult.ActionPerformed) {
+                viewModel.restore(taskId)
             }
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = screenContentPadding(),
+            verticalArrangement = Arrangement.spacedBy(EvoloSpacing.section),
+        ) {
+            item(key = "plan-header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(stringResource(R.string.tab_plan), style = EvoloTheme.typography.title)
+                    Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                        EvoloSecondaryButton(stringResource(R.string.ai_plan), onStartInterview)
+                        if (state.tasks.size > 1) {
+                            EvoloTextButton(
+                                stringResource(if (sortingMode) R.string.sort_done else R.string.sort_tasks),
+                                { sortingMode = !sortingMode },
+                            )
+                        }
+                        val addInteraction = rememberPressScaleInteractionSource()
+                        Box(
+                            Modifier.size(48.dp).background(EvoloTheme.colors.ink, CircleShape)
+                                .pressScale(addInteraction)
+                                .clickable(interactionSource = addInteraction, indication = null) {
+                                    editingTask = null
+                                    showTaskDialog = true
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.task_add), tint = EvoloTheme.colors.background)
+                        }
+                    }
+                }
+            }
+            if (state.tasks.isEmpty() && !state.isLoading) {
+                item(key = "plan-empty") {
+                    Text(stringResource(R.string.task_empty), color = EvoloTheme.colors.inkSecondary)
+                }
+            } else {
+                items(state.tasks, key = TaskEntity::id) { task ->
+                    Box(Modifier.animateItem()) {
+                        TaskPlanCard(
+                            task = task,
+                            onEdit = { editingTask = task; showTaskDialog = true },
+                            onArchive = { viewModel.archive(task.id) },
+                            sortingMode = sortingMode,
+                            canMoveUp = task.id != state.tasks.firstOrNull()?.id,
+                            canMoveDown = task.id != state.tasks.lastOrNull()?.id,
+                            onMoveUp = { viewModel.move(task.id, -1) },
+                            onMoveDown = { viewModel.move(task.id, 1) },
+                        )
+                    }
+                }
+            }
+        }
     SnackbarHost(
         hostState = snackbarHostState,
         modifier = Modifier.align(Alignment.BottomCenter),
@@ -142,12 +190,14 @@ fun PlanScreen(
     }
 
     if (showTaskDialog) {
-        TaskEditorDialog(
+        TaskEditorSheet(
             task = editingTask,
-            onDismiss = { showTaskDialog = false },
+            saving = saving,
+            onDismiss = { if (!saving) showTaskDialog = false },
             onSave = { title, note, schedule, weekdays, minutes, points, reminder ->
-                viewModel.save(editingTask?.id, title, note, schedule, weekdays, minutes, points, reminder)
-                showTaskDialog = false
+                viewModel.save(editingTask?.id, title, note, schedule, weekdays, minutes, points, reminder) { success ->
+                    if (success) showTaskDialog = false
+                }
             },
         )
     }
@@ -156,11 +206,15 @@ fun PlanScreen(
 @Composable
 private fun TaskPlanCard(
     task: TaskEntity,
+    sortingMode: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
     onEdit: () -> Unit,
     onArchive: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
     val schedule = if (task.scheduleType == ScheduleType.DAILY) {
         stringResource(R.string.schedule_daily)
     } else {
@@ -174,40 +228,45 @@ private fun TaskPlanCard(
             if (task.weekdayMask and 64 != 0) stringResource(R.string.week_sun) else null,
         ).filterNotNull().joinToString("、")
     }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = EvoloCorner.Card,
-        colors = CardDefaults.cardColors(containerColor = EvoloTheme.colors.surface),
-        border = BorderStroke(1.dp, EvoloTheme.colors.line),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 10.dp)) {
+    EvoloCard(onClick = if (sortingMode) null else onEdit) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = EvoloSpacing.lg, vertical = EvoloSpacing.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(task.title, style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(3.dp))
+                    Text(task.title, style = EvoloTheme.typography.headline, color = EvoloTheme.colors.ink)
+                    Spacer(Modifier.height(EvoloSpacing.xs))
                     val minuteText = task.targetMinutes?.let { stringResource(R.string.task_minutes_value, it) }
-                    val pointsText = stringResource(R.string.points_value, task.points)
+                    val pointsText = stringResource(R.string.points_earned_short, task.points)
+                    val reminderText = task.reminderTime?.let { stringResource(R.string.task_reminder_at, it) }
                     val details = listOfNotNull(schedule, minuteText, pointsText).joinToString(" · ")
-                    Text(details, style = MaterialTheme.typography.labelSmall, color = EvoloTheme.colors.inkSecondary)
+                    Text(details, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+                    reminderText?.let { Text(it, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary) }
                 }
-                val editInteraction = rememberPressScaleInteractionSource()
-                IconButton(onClick = onEdit, modifier = Modifier.pressScale(editInteraction), interactionSource = editInteraction) {
-                    Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.task_edit))
-                }
-            }
-            Row(modifier = Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                val moveUpInteraction = rememberPressScaleInteractionSource()
-                IconButton(onClick = onMoveUp, modifier = Modifier.pressScale(moveUpInteraction), interactionSource = moveUpInteraction) {
-                    Icon(Icons.Filled.ArrowUpward, contentDescription = stringResource(R.string.move_up))
-                }
-                val moveDownInteraction = rememberPressScaleInteractionSource()
-                IconButton(onClick = onMoveDown, modifier = Modifier.pressScale(moveDownInteraction), interactionSource = moveDownInteraction) {
-                    Icon(Icons.Filled.ArrowDownward, contentDescription = stringResource(R.string.move_down))
-                }
-                val archiveInteraction = rememberPressScaleInteractionSource()
-                TextButton(onClick = onArchive, modifier = Modifier.pressScale(archiveInteraction), interactionSource = archiveInteraction) {
-                    Icon(Icons.Filled.Archive, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
-                    Text(stringResource(R.string.archive))
+                if (sortingMode) {
+                    Column {
+                        val upInteraction = rememberPressScaleInteractionSource()
+                        IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.pressScale(upInteraction), interactionSource = upInteraction) {
+                            Icon(Icons.Outlined.ArrowUpward, contentDescription = stringResource(R.string.move_up))
+                        }
+                        val downInteraction = rememberPressScaleInteractionSource()
+                        IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.pressScale(downInteraction), interactionSource = downInteraction) {
+                            Icon(Icons.Outlined.ArrowDownward, contentDescription = stringResource(R.string.move_down))
+                        }
+                    }
+                } else {
+                    Box {
+                        val menuInteraction = rememberPressScaleInteractionSource()
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.pressScale(menuInteraction),
+                            interactionSource = menuInteraction,
+                        ) { Icon(Icons.Outlined.MoreHoriz, contentDescription = stringResource(R.string.task_options)) }
+                        EvoloDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            EvoloDropdownMenuItem(stringResource(R.string.archive), {
+                                menuExpanded = false
+                                onArchive()
+                            }, leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) })
+                        }
+                    }
                 }
             }
         }
@@ -215,106 +274,88 @@ private fun TaskPlanCard(
 }
 
 @Composable
-private fun TaskEditorDialog(
+@OptIn(ExperimentalMaterial3Api::class)
+private fun TaskEditorSheet(
     task: TaskEntity?,
+    saving: Boolean,
     onDismiss: () -> Unit,
     onSave: (String, String, ScheduleType, Set<Int>, Int?, Int, String) -> Unit,
 ) {
-    var title by remember(task?.id) { mutableStateOf(task?.title.orEmpty()) }
-    var note by remember(task?.id) { mutableStateOf(task?.note.orEmpty()) }
-    var schedule by remember(task?.id) { mutableStateOf(task?.scheduleType ?: ScheduleType.DAILY) }
-    var weekdays by remember(task?.id) {
+    var title by rememberSaveable(task?.id) { mutableStateOf(task?.title.orEmpty()) }
+    var note by rememberSaveable(task?.id) { mutableStateOf(task?.note.orEmpty()) }
+    var schedule by rememberSaveable(task?.id) { mutableStateOf(task?.scheduleType ?: ScheduleType.DAILY) }
+    var weekdays by rememberSaveable(task?.id) {
         mutableStateOf((0..6).filterTo(mutableSetOf()) { task == null || task.weekdayMask and (1 shl it) != 0 })
     }
-    var minutes by remember(task?.id) { mutableStateOf(task?.targetMinutes?.toString().orEmpty()) }
-    var points by remember(task?.id) { mutableStateOf(task?.points?.toString() ?: "10") }
-    var reminder by remember(task?.id) { mutableStateOf(task?.reminderTime.orEmpty()) }
+    var minutes by rememberSaveable(task?.id) { mutableStateOf(task?.targetMinutes?.toString().orEmpty()) }
+    var points by rememberSaveable(task?.id) { mutableStateOf(task?.points?.toString() ?: "10") }
+    var reminder by rememberSaveable(task?.id) { mutableStateOf(task?.reminderTime.orEmpty()) }
+    val errors = validateTaskEditor(title, schedule, weekdays, minutes, points, reminder)
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (task == null) R.string.task_add else R.string.task_edit)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.task_title)) }, singleLine = true)
-                OutlinedTextField(note, { note = it }, label = { Text(stringResource(R.string.task_note)) }, minLines = 2)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val dailyInteraction = rememberPressScaleInteractionSource()
-                    RadioButton(selected = schedule == ScheduleType.DAILY, onClick = { schedule = ScheduleType.DAILY }, modifier = Modifier.pressScale(dailyInteraction), interactionSource = dailyInteraction)
-                    Text(stringResource(R.string.schedule_daily))
-                    Spacer(Modifier.width(8.dp))
-                    val weekdaysInteraction = rememberPressScaleInteractionSource()
-                    RadioButton(selected = schedule == ScheduleType.WEEKDAYS, onClick = { schedule = ScheduleType.WEEKDAYS }, modifier = Modifier.pressScale(weekdaysInteraction), interactionSource = weekdaysInteraction)
-                    Text(stringResource(R.string.schedule_weekly))
-                }
-                if (schedule == ScheduleType.WEEKDAYS) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        weekdayLabels.forEachIndexed { day, label ->
-                            val interactionSource = rememberPressScaleInteractionSource()
-                            FilterChip(
-                                selected = day in weekdays,
-                                onClick = {
-                                    weekdays = weekdays.toMutableSet().apply {
-                                        if (!add(day)) remove(day)
-                                    }
-                                },
-                                modifier = Modifier.pressScale(interactionSource),
-                                interactionSource = interactionSource,
-                                label = { Text(stringResource(label)) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = EvoloTheme.colors.surface,
-                                    labelColor = EvoloTheme.colors.inkSecondary,
-                                    selectedContainerColor = EvoloTheme.colors.ink,
-                                    selectedLabelColor = EvoloTheme.colors.background,
-                                ),
-                            )
+        containerColor = EvoloTheme.colors.surface,
+        contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = EvoloSpacing.xl, vertical = EvoloSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md),
+        ) {
+            Text(stringResource(if (task == null) R.string.task_add else R.string.task_edit), style = EvoloTheme.typography.title)
+            EvoloTextField(title, { title = it }, stringResource(R.string.task_title), enabled = !saving,
+                supportingText = errors.title?.let { stringResource(it) }, isError = errors.title != null)
+            EvoloTextField(note, { note = it }, stringResource(R.string.task_note), enabled = !saving, singleLine = false, minLines = 2)
+            EvoloSegmented(
+                options = listOf(stringResource(R.string.schedule_daily), stringResource(R.string.schedule_weekly)),
+                selectedIndex = if (schedule == ScheduleType.DAILY) 0 else 1,
+                onSelected = { if (!saving) schedule = if (it == 0) ScheduleType.DAILY else ScheduleType.WEEKDAYS },
+            )
+            if (schedule == ScheduleType.WEEKDAYS) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.xs), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
+                    weekdayLabels.forEachIndexed { day, label ->
+                        val selected = day in weekdays
+                        val interaction = rememberPressScaleInteractionSource()
+                        Box(
+                            Modifier.defaultMinSize(minHeight = 48.dp).clip(RoundedCornerShape(24.dp))
+                                .then(if (selected) Modifier.background(EvoloTheme.colors.ink) else Modifier.border(1.dp, EvoloTheme.colors.line, RoundedCornerShape(24.dp)))
+                                .pressScale(interaction)
+                                .clickable(enabled = !saving, interactionSource = interaction, indication = null) {
+                                    weekdays = weekdays.toMutableSet().apply { if (!add(day)) remove(day) }
+                                }
+                                .padding(horizontal = EvoloSpacing.md),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(stringResource(label), style = EvoloTheme.typography.labelMedium, color = if (selected) EvoloTheme.colors.background else EvoloTheme.colors.inkSecondary)
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = minutes,
-                        onValueChange = { minutes = it.filter(Char::isDigit).take(3) },
-                        label = { Text(stringResource(R.string.task_minutes)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = points,
-                        onValueChange = { points = it.filter(Char::isDigit).take(2) },
-                        label = { Text(stringResource(R.string.task_points)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                OutlinedTextField(
-                    value = reminder,
-                    onValueChange = { reminder = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5) },
-                    label = { Text(stringResource(R.string.task_reminder)) },
-                    placeholder = { Text(stringResource(R.string.time_example_reminder)) },
-                    singleLine = true,
-                )
+                errors.weekdays?.let { Text(stringResource(it), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary) }
             }
-        },
-        confirmButton = {
-            val saveInteraction = rememberPressScaleInteractionSource()
-            TextButton(
-                onClick = {
-                    val normalizedReminder = reminder.trim().takeIf(String::isNotEmpty)?.let {
-                        runCatching { LocalTime.parse(it).toString().take(5) }.getOrDefault(it)
-                    }.orEmpty()
-                    onSave(title, note, schedule, weekdays, minutes.toIntOrNull(), points.toIntOrNull() ?: 10, normalizedReminder)
-                },
-                modifier = Modifier.pressScale(saveInteraction),
-                interactionSource = saveInteraction,
-            ) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = {
-            val cancelInteraction = rememberPressScaleInteractionSource()
-            TextButton(onClick = onDismiss, modifier = Modifier.pressScale(cancelInteraction), interactionSource = cancelInteraction) { Text(stringResource(R.string.cancel)) }
-        },
-        containerColor = EvoloTheme.colors.surface,
-    )
+            Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.md)) {
+                EvoloTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) }, stringResource(R.string.task_minutes),
+                    modifier = Modifier.weight(1f), enabled = !saving, suffix = stringResource(R.string.minutes_suffix),
+                    supportingText = errors.minutes?.let { stringResource(it) }, isError = errors.minutes != null)
+                EvoloTextField(points, { points = it.filter(Char::isDigit).take(2) }, stringResource(R.string.task_points),
+                    modifier = Modifier.weight(1f), enabled = !saving, suffix = stringResource(R.string.points_unit),
+                    supportingText = errors.points?.let { stringResource(it) }, isError = errors.points != null)
+            }
+            EvoloTimeField(reminder, { reminder = it }, stringResource(R.string.task_reminder), enabled = !saving,
+                error = errors.reminder?.let { stringResource(it) })
+                    Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+                        EvoloPrimaryButton(
+                            stringResource(R.string.save),
+                            onClick = {
+                                if (errors.isValid && !saving) {
+                                    val normalized = if (reminder.isBlank()) "" else SettingsInputRules.normalizeReminderTime(reminder) ?: return@EvoloPrimaryButton
+                                    onSave(title, note, schedule, weekdays, minutes.toIntOrNull(), points.toInt(), normalized)
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = errors.isValid && !saving,
+                        )
+                        EvoloTextButton(stringResource(R.string.cancel), onDismiss, enabled = !saving)
+                    }
+        }
+    }
 }

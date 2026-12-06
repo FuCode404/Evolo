@@ -9,6 +9,17 @@ import org.junit.Test
 
 class InterviewDraftTest {
     @Test
+    fun `older draft without question progress fields remains readable`() {
+        val oldDraft = """{"messages":[],"state":{"questionsAsked":3},"nextMessageId":4,"questionsAsked":3}"""
+
+        val restored = Json.decodeFromString<InterviewDraft>(oldDraft)
+
+        val state = restored.state.restoreQuestionProgress(restored.questionsAsked)
+        assertEquals(3, state.questionNumber)
+        assertEquals(8, state.maxQuestions)
+    }
+
+    @Test
     fun `conversation and edited preview survive serialization`() {
         val original = InterviewDraft(
             messages = listOf(

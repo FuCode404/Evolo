@@ -1,26 +1,36 @@
 package com.evolo.app.ui.interview
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -29,7 +39,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -40,6 +49,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -47,10 +57,19 @@ import com.evolo.app.R
 import com.evolo.app.data.db.ScheduleType
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
+import com.evolo.app.ui.theme.EvoloSpacing
 import com.evolo.app.ui.theme.pressScale
 import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import com.evolo.app.ui.theme.ThinkingDots
 import com.evolo.app.ui.theme.enterQuietly
+import com.evolo.app.ui.theme.screenContentPadding
+import com.evolo.app.ui.components.EvoloCard
+import com.evolo.app.ui.components.EvoloPrimaryButton
+import com.evolo.app.ui.components.EvoloSegmented
+import com.evolo.app.ui.components.EvoloTextButton
+import com.evolo.app.ui.components.EvoloTextField
+import com.evolo.app.ui.components.EvoloTimeField
+import com.evolo.app.ui.components.validateTaskEditor
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.imePadding
@@ -64,25 +83,21 @@ fun InterviewScreen(
     val state by viewModel.state.collectAsState()
 
     Column(
-        modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxSize().padding(screenContentPadding()).imePadding(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val interactionSource = rememberPressScaleInteractionSource()
             IconButton(onClick = onBack, modifier = Modifier.pressScale(interactionSource), interactionSource = interactionSource) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back))
             }
-            Text(
-                stringResource(if (state.preview == null) R.string.ai_interview_title else R.string.ai_plan_preview),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge,
-            )
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(if (state.preview == null) R.string.ai_interview_title else R.string.ai_plan_preview), style = EvoloTheme.typography.title)
+                if (state.preview == null && state.questionNumber > 0) {
+                    Text(stringResource(R.string.interview_question_progress, state.questionNumber, state.maxQuestions), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+                }
+            }
             if (state.messages.isNotEmpty() || state.preview != null) {
-                val newConversationInteraction = rememberPressScaleInteractionSource()
-                TextButton(
-                    onClick = viewModel::startNewConversation,
-                    modifier = Modifier.pressScale(newConversationInteraction),
-                    interactionSource = newConversationInteraction,
-                ) { Text(stringResource(R.string.ai_new_conversation)) }
+                EvoloTextButton(stringResource(R.string.ai_new_conversation), viewModel::requestNewConversation)
             }
         }
 
@@ -92,6 +107,16 @@ fun InterviewScreen(
         } else {
             PlanPreviewContent(state, preview, viewModel)
         }
+    }
+    if (state.newConversationConfirmationPending) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelNewConversation,
+            title = { Text(stringResource(R.string.new_interview_confirm_title), style = EvoloTheme.typography.title) },
+            text = { Text(stringResource(R.string.new_interview_confirm_body), style = EvoloTheme.typography.body) },
+            confirmButton = { EvoloPrimaryButton(stringResource(R.string.ai_new_conversation), viewModel::confirmNewConversation) },
+            dismissButton = { EvoloTextButton(stringResource(R.string.cancel), viewModel::cancelNewConversation) },
+            containerColor = EvoloTheme.colors.surface,
+        )
     }
 }
 
@@ -103,12 +128,14 @@ private fun ColumnScope.ChatContent(
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(state.messages.size, state.isLoading) {
-        if (listState.layoutInfo.totalItemsCount > 0) listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
+        val targetIndex = (state.messages.size + (if (state.isLoading) 1 else 0) - 1).coerceAtLeast(0)
+        listState.animateScrollToItem(targetIndex)
     }
     LazyColumn(
         state = listState,
         modifier = Modifier.weight(1f).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = EvoloSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md),
     ) {
         items(state.messages, key = InterviewMessage::id) { message ->
             ChatBubble(message, viewModel::sendAnswer)
@@ -124,14 +151,10 @@ private fun ColumnScope.ChatContent(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(stringResource(error), modifier = Modifier.weight(1f), color = EvoloTheme.colors.inkSecondary)
-            val interactionSource = rememberPressScaleInteractionSource()
-            TextButton(
+            EvoloTextButton(
+                text = stringResource(if (error == R.string.ai_config_required) R.string.ai_open_settings else R.string.ai_retry),
                 onClick = if (error == R.string.ai_config_required) onOpenSettings else viewModel::retry,
-                modifier = Modifier.pressScale(interactionSource),
-                interactionSource = interactionSource,
-            ) {
-                Text(stringResource(if (error == R.string.ai_config_required) R.string.ai_open_settings else R.string.ai_retry))
-            }
+            )
         }
     }
     Row(
@@ -139,61 +162,64 @@ private fun ColumnScope.ChatContent(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        OutlinedTextField(
+        EvoloTextField(
             value = state.input,
             onValueChange = viewModel::updateInput,
             modifier = Modifier.weight(1f),
-            placeholder = { Text(stringResource(R.string.ai_answer_placeholder)) },
-            singleLine = true,
+            label = stringResource(R.string.ai_answer_placeholder),
+            singleLine = false,
+            minLines = 1,
+            maxLines = 3,
             enabled = !state.isLoading,
         )
-        val interactionSource = rememberPressScaleInteractionSource()
-        IconButton(
-            onClick = viewModel::sendAnswer,
-            modifier = Modifier.size(48.dp).pressScale(interactionSource),
-            interactionSource = interactionSource,
-            enabled = !state.isLoading && state.input.isNotBlank(),
+        val canSend = !state.isLoading && state.input.isNotBlank()
+        val sendInteraction = rememberPressScaleInteractionSource()
+        Box(
+            Modifier.size(48.dp)
+                .then(if (canSend) Modifier.background(EvoloTheme.colors.ink, CircleShape) else Modifier.border(1.dp, EvoloTheme.colors.line, CircleShape))
+                .pressScale(sendInteraction)
+                .clickable(enabled = canSend, interactionSource = sendInteraction, indication = null, onClick = viewModel::sendAnswer),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.ai_send))
+            Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(R.string.ai_send), tint = if (canSend) EvoloTheme.colors.background else EvoloTheme.colors.inkSecondary)
         }
     }
 }
 
 @Composable
 private fun ChatBubble(message: InterviewMessage, onOption: (String) -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().enterQuietly(),
-        shape = EvoloCorner.Card,
-        colors = CardDefaults.cardColors(
-            containerColor = if (message.isUser) EvoloTheme.colors.ink else EvoloTheme.colors.surface,
-        ),
-        border = if (message.isUser) null else BorderStroke(1.dp, EvoloTheme.colors.line),
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth().enterQuietly()) {
+        val bubbleMaxWidth = maxWidth * if (message.isUser) 0.8f else 0.9f
         Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = if (message.isUser) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm),
         ) {
-            Text(
-                message.text,
-                color = if (message.isUser) EvoloTheme.colors.background else EvoloTheme.colors.ink,
-            )
-            if (message.options.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            EvoloCard(
+                modifier = Modifier.widthIn(max = bubbleMaxWidth),
+                containerColor = if (message.isUser) EvoloTheme.colors.ink else EvoloTheme.colors.surface,
+                borderColor = if (message.isUser) null else EvoloTheme.colors.line,
+                fillWidth = false,
+            ) {
+                Text(
+                    message.text,
+                    modifier = Modifier.padding(EvoloSpacing.lg),
+                    color = if (message.isUser) EvoloTheme.colors.background else EvoloTheme.colors.ink,
+                    style = EvoloTheme.typography.body,
+                )
+            }
+            if (!message.isUser && message.options.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
                     message.options.forEach { option ->
                         val interactionSource = rememberPressScaleInteractionSource()
-                        FilterChip(
-                            selected = false,
-                            onClick = { onOption(option) },
-                            modifier = Modifier.pressScale(interactionSource),
-                            interactionSource = interactionSource,
-                            label = { Text(option) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = EvoloTheme.colors.surface,
-                                labelColor = EvoloTheme.colors.ink,
-                                selectedContainerColor = EvoloTheme.colors.ink,
-                                selectedLabelColor = EvoloTheme.colors.background,
-                            ),
-                        )
+                        Box(
+                            Modifier.defaultMinSize(minHeight = 40.dp)
+                                .border(1.dp, EvoloTheme.colors.line, CircleShape)
+                                .pressScale(interactionSource)
+                                .clickable(interactionSource = interactionSource, indication = null, onClick = { onOption(option) })
+                                .padding(horizontal = EvoloSpacing.md, vertical = EvoloSpacing.sm),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(option, style = EvoloTheme.typography.labelMedium, color = EvoloTheme.colors.ink) }
                     }
                 }
             }
@@ -209,11 +235,12 @@ private fun ColumnScope.PlanPreviewContent(
 ) {
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = EvoloSpacing.xxl),
+        verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md),
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.ai_plan_summary), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.ai_plan_summary), style = EvoloTheme.typography.labelLarge)
                 Text(preview.summary, color = EvoloTheme.colors.inkSecondary)
             }
         }
@@ -221,46 +248,33 @@ private fun ColumnScope.PlanPreviewContent(
             item { Text(stringResource(R.string.ai_plan_first_week_limit), color = EvoloTheme.colors.inkSecondary) }
         }
         if (preview.updates.isNotEmpty()) {
-            item { Text(stringResource(R.string.ai_existing_task_changes), style = MaterialTheme.typography.titleMedium) }
+            item { Text(stringResource(R.string.ai_existing_task_changes), style = EvoloTheme.typography.titleMedium) }
             itemsIndexed(preview.updates, key = { _, update -> "task_update_${update.taskId}" }) { index, update ->
                 ExistingTaskUpdateCard(update, index, viewModel)
             }
         }
         itemsIndexed(preview.tasks, key = { index, _ -> "plan_task_$index" }) { index, task ->
-            PlanTaskEditor(task, index, viewModel)
+                PlanTaskEditor(task, index, index in state.expandedTaskIndices, viewModel)
         }
         if (preview.rewards.isNotEmpty()) {
-            item { Text(stringResource(R.string.ai_plan_rewards), style = MaterialTheme.typography.titleMedium) }
+            item { Text(stringResource(R.string.ai_plan_rewards), style = EvoloTheme.typography.titleMedium) }
         }
         itemsIndexed(preview.rewards, key = { index, _ -> "plan_reward_$index" }) { index, reward ->
             PlanRewardEditor(reward, index, viewModel)
         }
     }
     state.errorMessage?.let { Text(stringResource(it), color = EvoloTheme.colors.inkSecondary) }
-    val interactionSource = rememberPressScaleInteractionSource()
-    Button(
+    EvoloPrimaryButton(
+        text = stringResource(if (state.isAdopting) R.string.ai_plan_adopting else if (preview.updates.isNotEmpty()) R.string.ai_apply_task_updates else R.string.ai_plan_adopt),
         onClick = viewModel::adopt,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).pressScale(interactionSource),
-        interactionSource = interactionSource,
+        modifier = Modifier.fillMaxWidth().padding(top = EvoloSpacing.sm),
         enabled = !state.isAdopting && (preview.tasks.any(EditablePlanTask::selected) || preview.updates.any(EditableTaskUpdate::selected)),
-        shape = EvoloCorner.Control,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = EvoloTheme.colors.ink,
-            contentColor = EvoloTheme.colors.background,
-        ),
-    ) {
-        Text(stringResource(if (state.isAdopting) R.string.ai_plan_adopting else if (preview.updates.isNotEmpty()) R.string.ai_apply_task_updates else R.string.ai_plan_adopt))
-    }
+    )
 }
 
 @Composable
 private fun ExistingTaskUpdateCard(update: EditableTaskUpdate, index: Int, viewModel: InterviewViewModel) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = EvoloCorner.Card,
-        colors = CardDefaults.cardColors(containerColor = EvoloTheme.colors.surface),
-        border = BorderStroke(1.dp, EvoloTheme.colors.line),
-    ) {
+    EvoloCard {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -279,16 +293,16 @@ private fun ExistingTaskUpdateCard(update: EditableTaskUpdate, index: Int, viewM
                 ),
             )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(update.title, style = MaterialTheme.typography.bodyLarge)
+                Text(update.title, style = EvoloTheme.typography.body)
                 Text(
                     stringResource(R.string.ai_reminder_change, update.oldReminderTime ?: stringResource(R.string.not_set), update.reminderTime),
                     color = EvoloTheme.colors.inkSecondary,
                 )
-                OutlinedTextField(
-                    value = update.reminderTime,
-                    onValueChange = { viewModel.setTaskUpdateTime(index, it) },
-                    label = { Text(stringResource(R.string.task_reminder)) },
-                    singleLine = true,
+                EvoloTimeField(
+                    update.reminderTime,
+                    { viewModel.setTaskUpdateTime(index, it) },
+                    stringResource(R.string.task_reminder),
+                    error = com.evolo.app.ui.components.reminderError(update.reminderTime)?.let { stringResource(it) },
                 )
             }
         }
@@ -296,18 +310,20 @@ private fun ExistingTaskUpdateCard(update: EditableTaskUpdate, index: Int, viewM
 }
 
 @Composable
-private fun PlanTaskEditor(task: EditablePlanTask, index: Int, viewModel: InterviewViewModel) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = EvoloCorner.Card,
-        colors = CardDefaults.cardColors(containerColor = EvoloTheme.colors.surface),
-        border = BorderStroke(1.dp, EvoloTheme.colors.line),
-    ) {
+private fun PlanTaskEditor(task: EditablePlanTask, index: Int, expanded: Boolean, viewModel: InterviewViewModel) {
+    val scheduleLabel = if (task.scheduleType == ScheduleType.DAILY) stringResource(R.string.schedule_daily) else stringResource(R.string.schedule_weekly)
+    val summary = stringResource(R.string.preview_task_summary, scheduleLabel, task.targetMinutes.ifBlank { "—" }, task.points.ifBlank { "—" })
+    val errors = validateTaskEditor(task.title, task.scheduleType, task.weekdays, task.targetMinutes, task.points, task.reminderTime, requireMinutes = true)
+    EvoloCard {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().animateContentSize().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { viewModel.toggleTaskExpanded(index) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm),
+            ) {
                 val selectionInteraction = rememberPressScaleInteractionSource()
                 Checkbox(
                     checked = task.selected,
@@ -320,40 +336,20 @@ private fun PlanTaskEditor(task: EditablePlanTask, index: Int, viewModel: Interv
                         checkmarkColor = EvoloTheme.colors.background,
                     ),
                 )
-                OutlinedTextField(
-                    value = task.title,
-                    onValueChange = { viewModel.setTaskTitle(index, it) },
-                    modifier = Modifier.weight(1f),
-                    label = { Text(stringResource(R.string.task_title)) },
-                    singleLine = true,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(task.title, style = EvoloTheme.typography.titleMedium, color = EvoloTheme.colors.ink)
+                    if (!expanded) Text(summary, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+                }
             }
-            OutlinedTextField(
-                value = task.note,
-                onValueChange = { viewModel.setTaskNote(index, it) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.task_note)) },
-                singleLine = true,
+            if (expanded) {
+            EvoloTextField(task.title, { viewModel.setTaskTitle(index, it) }, stringResource(R.string.task_title),
+                supportingText = errors.title?.let { stringResource(it) }, isError = errors.title != null)
+            EvoloTextField(task.note, { viewModel.setTaskNote(index, it) }, stringResource(R.string.task_note))
+            EvoloSegmented(
+                listOf(stringResource(R.string.schedule_daily), stringResource(R.string.schedule_weekly)),
+                if (task.scheduleType == ScheduleType.DAILY) 0 else 1,
+                { viewModel.setTaskSchedule(index, if (it == 0) ScheduleType.DAILY else ScheduleType.WEEKDAYS) },
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val dailyInteraction = rememberPressScaleInteractionSource()
-                RadioButton(
-                    selected = task.scheduleType == ScheduleType.DAILY,
-                    onClick = { viewModel.setTaskSchedule(index, ScheduleType.DAILY) },
-                    modifier = Modifier.pressScale(dailyInteraction),
-                    interactionSource = dailyInteraction,
-                )
-                Text(stringResource(R.string.schedule_daily))
-                Spacer(Modifier.width(8.dp))
-                val weeklyInteraction = rememberPressScaleInteractionSource()
-                RadioButton(
-                    selected = task.scheduleType == ScheduleType.WEEKDAYS,
-                    onClick = { viewModel.setTaskSchedule(index, ScheduleType.WEEKDAYS) },
-                    modifier = Modifier.pressScale(weeklyInteraction),
-                    interactionSource = weeklyInteraction,
-                )
-                Text(stringResource(R.string.schedule_weekly))
-            }
             if (task.scheduleType == ScheduleType.WEEKDAYS) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     WEEKDAY_LABELS.forEachIndexed { day, label ->
@@ -374,42 +370,24 @@ private fun PlanTaskEditor(task: EditablePlanTask, index: Int, viewModel: Interv
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = task.targetMinutes,
-                    onValueChange = { viewModel.setTaskMinutes(index, it) },
-                    modifier = Modifier.weight(1f),
-                    label = { Text(stringResource(R.string.task_minutes)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = task.points,
-                    onValueChange = { viewModel.setTaskPoints(index, it) },
-                    modifier = Modifier.weight(1f),
-                    label = { Text(stringResource(R.string.task_points)) },
-                    singleLine = true,
-                )
-            }
-            OutlinedTextField(
-                value = task.reminderTime,
-                onValueChange = { viewModel.setTaskReminder(index, it) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.task_reminder)) },
-                placeholder = { Text(stringResource(R.string.time_example_reminder)) },
-                singleLine = true,
+            EvoloTextField(task.targetMinutes, { viewModel.setTaskMinutes(index, it) }, stringResource(R.string.task_minutes), suffix = stringResource(R.string.minutes_suffix),
+                supportingText = errors.minutes?.let { stringResource(it) }, isError = errors.minutes != null)
+            EvoloTextField(task.points, { viewModel.setTaskPoints(index, it) }, stringResource(R.string.task_points), suffix = stringResource(R.string.points_unit),
+                supportingText = errors.points?.let { stringResource(it) }, isError = errors.points != null)
+            EvoloTimeField(
+                task.reminderTime,
+                { viewModel.setTaskReminder(index, it) },
+                stringResource(R.string.task_reminder),
+                error = com.evolo.app.ui.components.reminderError(task.reminderTime)?.let { stringResource(it) },
             )
+            }
         }
     }
 }
 
 @Composable
 private fun PlanRewardEditor(reward: EditablePlanReward, index: Int, viewModel: InterviewViewModel) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = EvoloCorner.Card,
-        colors = CardDefaults.cardColors(containerColor = EvoloTheme.colors.surface),
-        border = BorderStroke(1.dp, EvoloTheme.colors.line),
-    ) {
+    EvoloCard {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -427,20 +405,10 @@ private fun PlanRewardEditor(reward: EditablePlanReward, index: Int, viewModel: 
                     checkmarkColor = EvoloTheme.colors.background,
                 ),
             )
-            OutlinedTextField(
-                value = reward.name,
-                onValueChange = { viewModel.setRewardName(index, it) },
-                modifier = Modifier.weight(1f),
-                label = { Text(stringResource(R.string.reward_name)) },
-                singleLine = true,
-            )
-            OutlinedTextField(
-                value = reward.cost,
-                onValueChange = { viewModel.setRewardCost(index, it) },
-                modifier = Modifier.weight(1f),
-                label = { Text(stringResource(R.string.ai_plan_reward_cost)) },
-                singleLine = true,
-            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+                EvoloTextField(reward.name, { viewModel.setRewardName(index, it) }, stringResource(R.string.reward_name))
+                EvoloTextField(reward.cost, { viewModel.setRewardCost(index, it) }, stringResource(R.string.ai_plan_reward_cost), suffix = stringResource(R.string.points_unit))
+            }
         }
     }
 }

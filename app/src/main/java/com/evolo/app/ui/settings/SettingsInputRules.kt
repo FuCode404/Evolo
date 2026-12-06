@@ -7,6 +7,13 @@ internal object SettingsInputRules {
 
     fun isValidDailyBonus(value: Int): Boolean = value in 0..1000
 
+    fun invalidRuleFields(dayStartHour: Int, leaveQuota: Int, dailyBonus: Int, reminders: List<String>): Set<SettingsRuleField> = buildSet {
+        if (!isValidDayStartHour(dayStartHour)) add(SettingsRuleField.DAY_START)
+        if (!isValidLeaveQuota(leaveQuota)) add(SettingsRuleField.LEAVE_QUOTA)
+        if (!isValidDailyBonus(dailyBonus)) add(SettingsRuleField.DAILY_BONUS)
+        if (normalizeReminderTimes(reminders) == null) add(SettingsRuleField.REMINDERS)
+    }
+
     fun normalizeReminderTime(value: String): String? {
         val match = REMINDER_TIME.matchEntire(value.trim()) ?: return null
         val hour = match.groupValues[1].toIntOrNull() ?: return null

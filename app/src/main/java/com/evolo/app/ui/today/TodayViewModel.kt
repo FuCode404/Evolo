@@ -78,7 +78,12 @@ class TodayViewModel @Inject constructor(
                             task.weekdayMask,
                             epochDay,
                         )
-                    }
+                    }.sortedWith(
+                        compareBy<TaskEntity> { it.reminderTime == null }
+                            .thenBy { it.reminderTime ?: "" }
+                            .thenBy(TaskEntity::sortOrder)
+                            .thenBy(TaskEntity::id),
+                    )
                     val checkInsByTask = checkIns.associateBy { it.taskId }
                     val previousCheckIns = checkInRepository.getBetweenDays(epochDay - 14, epochDay - 1)
                     val lowValleyCandidate = LowValleyDetector.find(
