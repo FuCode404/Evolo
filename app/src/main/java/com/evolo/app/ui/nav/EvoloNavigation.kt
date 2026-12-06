@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -95,10 +96,11 @@ fun EvoloNavigation() {
             }
         },
     ) { innerPadding ->
+        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         NavHost(
             navController = navController,
             startDestination = tabs.first().route,
-            modifier = Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding()),
+            modifier = Modifier.fillMaxSize().padding(bottom = if (imeVisible) 0.dp else innerPadding.calculateBottomPadding()),
             enterTransition = {
                 fadeIn(fadeAnimation) + slideInVertically(
                     initialOffsetY = { 12 },

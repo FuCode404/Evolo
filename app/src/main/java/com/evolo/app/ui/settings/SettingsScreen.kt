@@ -236,7 +236,7 @@ fun SettingsScreen(
                 }
             }
         }
-        SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter).imePadding())
     }
 
     showImportConfirmation?.let { uri ->

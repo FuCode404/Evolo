@@ -152,7 +152,7 @@ fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).imePadding())
     }
     if (editorOpen) RewardEditorSheet(editingReward, saving, onDismiss = { if (!saving) editorOpen = false }) { name, cost, note ->
         viewModel.save(editingReward?.id, name, cost, note) { success ->
