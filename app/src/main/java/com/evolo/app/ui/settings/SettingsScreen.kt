@@ -1,29 +1,18 @@
 package com.evolo.app.ui.settings
 
-import android.Manifest
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -43,15 +32,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.evolo.app.R
-import com.evolo.app.data.settings.UserSettings
+import com.evolo.app.ui.components.EvoloActionRow
 import com.evolo.app.ui.components.EvoloCard
 import com.evolo.app.ui.components.EvoloPrimaryButton
 import com.evolo.app.ui.components.EvoloSecondaryButton
@@ -65,16 +51,15 @@ import com.evolo.app.ui.components.EvoloPageHeader
 import com.evolo.app.ui.theme.EvoloSpacing
 import com.evolo.app.ui.theme.EvoloTheme
 import com.evolo.app.ui.theme.Motion
+import com.evolo.app.ui.theme.LocalMotionEnabled
 import com.evolo.app.ui.theme.screenContentPadding
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 @Composable
 fun SettingsScreen(
     onOpenBatteryGuide: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
     val settings by viewModel.settings.collectAsState()
     val settingsLoaded by viewModel.settingsLoaded.collectAsState()
     val feedback by viewModel.saveFeedback.collectAsState()
@@ -101,7 +86,6 @@ fun SettingsScreen(
     val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         showImportConfirmation = uri
     }
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     LaunchedEffect(settingsLoaded) {
         if (settingsLoaded && !draftsInitialized) {
@@ -134,9 +118,10 @@ fun SettingsScreen(
         aiApiKey = ""
         appliedAiRevision = feedback.aiConfigRevision
     }
-    LaunchedEffect(message) {
-        message?.let {
-            snackbar.showSnackbar(context.getString(it))
+    val messageText = message?.let { stringResource(it) }
+    LaunchedEffect(messageText) {
+        messageText?.let {
+            snackbar.showSnackbar(it)
             viewModel.clearMessage()
         }
     }
@@ -247,16 +232,7 @@ fun SettingsScreen(
                     EvoloTimeField(reminder1, { reminder1 = it }, stringResource(R.string.reminder_times))
                     EvoloTimeField(reminder2, { reminder2 = it }, stringResource(R.string.reminder_second_time))
                     feedback.fieldErrors[SettingsRuleField.REMINDERS]?.let { InlineError(it) }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenBatteryGuide),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(stringResource(R.string.reminder_guide_entry), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
-                        AnimatedContent(statusSummary, label = "reminderStatusSummary") { label ->
-                            Text(label, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
-                        }
-                    }
+                    EvoloActionRow(stringResource(R.string.reminder_guide_entry), statusSummary, onOpenBatteryGuide)
                 }
             }
         }
@@ -284,7 +260,8 @@ fun SettingsScreen(
 private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     EvoloCard {
         Column(
-            Modifier.fillMaxWidth().padding(EvoloSpacing.lg),
+            Modifier.fillMaxWidth().animateContentSize(if (LocalMotionEnabled.current) Motion.standardSpec() else snap())
+                .padding(EvoloSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md),
         ) {
             EvoloSectionTitle(title)

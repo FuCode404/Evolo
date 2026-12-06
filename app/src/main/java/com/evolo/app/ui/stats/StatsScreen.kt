@@ -17,13 +17,11 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -54,10 +52,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -95,7 +90,6 @@ import com.evolo.app.ui.components.EvoloPageHeader
 import com.evolo.app.ui.theme.LocalMotionEnabled
 import com.evolo.app.ui.theme.Motion
 import com.evolo.app.ui.theme.screenContentPadding
-import com.evolo.app.ui.theme.RollingNumber
 import com.evolo.app.ui.theme.rememberHapticAction
 import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import com.evolo.app.ui.theme.pressScale
@@ -468,13 +462,11 @@ private fun CompletionChart(
             }
         }
     }
-    val accessibleDayFormat = stringResource(R.string.stats_accessible_day)
-    val accessibleMonthFormat = stringResource(R.string.stats_accessible_month)
-    val accessibilityActions = points.mapIndexed { index, point ->
+    val accessibilityActions = points.map { point ->
         val date = LocalDate.ofEpochDay(point.periodStartEpochDay)
         val label = when (range) {
-            StatsRange.WEEK, StatsRange.MONTH -> java.lang.String.format(java.util.Locale.getDefault(), accessibleDayFormat, date.monthValue, date.dayOfMonth)
-            StatsRange.YEAR -> java.lang.String.format(java.util.Locale.getDefault(), accessibleMonthFormat, date.year, date.monthValue)
+            StatsRange.WEEK, StatsRange.MONTH -> stringResource(R.string.stats_accessible_day, date.monthValue, date.dayOfMonth)
+            StatsRange.YEAR -> stringResource(R.string.stats_accessible_month, date.year, date.monthValue)
         }
         CustomAccessibilityAction(
             label = if (point.completionRate == null) label else "$label ${(point.completionRate * 100).toInt()}%",

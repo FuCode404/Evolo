@@ -2,6 +2,7 @@ package com.evolo.app.ui.interview
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +59,8 @@ import com.evolo.app.data.db.ScheduleType
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
 import com.evolo.app.ui.theme.EvoloSpacing
+import com.evolo.app.ui.theme.LocalMotionEnabled
+import com.evolo.app.ui.theme.Motion
 import com.evolo.app.ui.theme.pressScale
 import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import com.evolo.app.ui.theme.ThinkingDots
@@ -290,7 +293,9 @@ private fun PlanTaskEditor(task: EditablePlanTask, index: Int, expanded: Boolean
     val errors = validateTaskEditor(task.title, task.scheduleType, task.weekdays, task.targetMinutes, task.points, task.reminderTime, requireMinutes = true)
     EvoloCard {
         Column(
-            modifier = Modifier.fillMaxWidth().animateContentSize().padding(12.dp),
+            modifier = Modifier.fillMaxWidth()
+                .animateContentSize(if (LocalMotionEnabled.current) Motion.standardSpec() else snap())
+                .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(

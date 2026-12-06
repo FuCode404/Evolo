@@ -1,6 +1,10 @@
 package com.evolo.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
@@ -161,8 +165,14 @@ fun EvoloSwitch(
         label = "evoloSwitchThumb",
     )
     val trackShape = CircleShape
-    val trackModifier = if (checked) Modifier.background(EvoloTheme.colors.ink, trackShape)
-        else Modifier.border(1.dp, EvoloTheme.colors.line, trackShape)
+    val trackColor by animateColorAsState(
+        if (checked) EvoloTheme.colors.ink else EvoloTheme.colors.ink.copy(alpha = 0f),
+        if (motionEnabled) Motion.standardSpec() else snap(), label = "switchTrackColor",
+    )
+    val thumbColor by animateColorAsState(
+        if (checked) EvoloTheme.colors.background else EvoloTheme.colors.ink.copy(alpha = 0.48f),
+        if (motionEnabled) Motion.standardSpec() else snap(), label = "switchThumbColor",
+    )
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
@@ -172,12 +182,12 @@ fun EvoloSwitch(
             .toggleable(value = checked, enabled = enabled, interactionSource = interaction, indication = null, role = Role.Switch, onValueChange = onCheckedChange),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.size(trackWidth, trackHeight).then(trackModifier))
+        Box(Modifier.size(trackWidth, trackHeight).border(1.dp, EvoloTheme.colors.line, trackShape).background(trackColor, trackShape))
         Box(
             Modifier
                 .offset(x = offset, y = 0.dp)
                 .size(thumbSize)
-                .background(if (checked) EvoloTheme.colors.background else EvoloTheme.colors.ink.copy(alpha = 0.48f), CircleShape),
+                .background(thumbColor, CircleShape),
         )
     }
 }
@@ -278,6 +288,34 @@ fun EvoloTextField(
 }
 
 @Composable
+fun EvoloActionRow(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val motionEnabled = LocalMotionEnabled.current
+    Row(
+        modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+            .pressScale(enabled = enabled, role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm),
+    ) {
+        Text(label, modifier = Modifier.weight(1f), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
+        AnimatedContent(
+            targetState = value,
+            transitionSpec = {
+                fadeIn(if (motionEnabled) Motion.Fade else snap()) togetherWith
+                    fadeOut(if (motionEnabled) Motion.Fade else snap())
+            },
+            label = "actionRowValue",
+        ) { text -> Text(text, style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary) }
+        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = EvoloTheme.colors.inkSecondary, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
 fun EvoloTimeField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -290,21 +328,11 @@ fun EvoloTimeField(
     val keyboard = LocalSoftwareKeyboardController.current
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
-        Row(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
-                .pressScale(enabled = enabled, role = Role.Button) {
-                    focusManager.clearFocus()
-                    keyboard?.hide()
-                    pickerOpen = true
-                }.padding(vertical = EvoloSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm),
-        ) {
-            Text(label, modifier = Modifier.weight(1f), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
-            Text(value.ifBlank { stringResource(R.string.not_set) }, style = EvoloTheme.typography.body,
-                color = if (value.isBlank()) EvoloTheme.colors.inkSecondary else EvoloTheme.colors.ink)
-            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = EvoloTheme.colors.inkSecondary, modifier = Modifier.size(20.dp))
-        }
+        EvoloActionRow(label, value.ifBlank { stringResource(R.string.not_set) }, enabled = enabled, onClick = {
+            focusManager.clearFocus()
+            keyboard?.hide()
+            pickerOpen = true
+        })
         error?.let { Text(it, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary) }
     }
     if (pickerOpen) {

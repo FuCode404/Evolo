@@ -1,5 +1,12 @@
 package com.evolo.app.ui.plan
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -65,6 +72,8 @@ import com.evolo.app.data.db.TaskEntity
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
 import com.evolo.app.ui.theme.EvoloSpacing
+import com.evolo.app.ui.theme.LocalMotionEnabled
+import com.evolo.app.ui.theme.Motion
 import com.evolo.app.ui.theme.pressScale
 import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import com.evolo.app.ui.theme.screenContentPadding
@@ -276,6 +285,7 @@ private fun TaskEditorSheet(
     var hasEdited by rememberSaveable(task?.id) { mutableStateOf(false) }
     val errors = validateTaskEditor(title, schedule, weekdays, minutes, points, reminder)
     val visibleErrors = hasEdited
+    val motionEnabled = LocalMotionEnabled.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -296,7 +306,12 @@ private fun TaskEditorSheet(
                 selectedIndex = if (schedule == ScheduleType.DAILY) 0 else 1,
                 onSelected = { if (!saving) { schedule = if (it == 0) ScheduleType.DAILY else ScheduleType.WEEKDAYS; hasEdited = true } },
             )
-            if (schedule == ScheduleType.WEEKDAYS) {
+            AnimatedVisibility(
+                schedule == ScheduleType.WEEKDAYS,
+                enter = if (motionEnabled) expandVertically(Motion.standardSpec()) + fadeIn(Motion.Fade) else EnterTransition.None,
+                exit = if (motionEnabled) shrinkVertically(Motion.standardSpec()) + fadeOut(Motion.Fade) else ExitTransition.None,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.xs), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
                     weekdayLabels.forEachIndexed { day, label ->
                         val selected = day in weekdays
@@ -317,6 +332,7 @@ private fun TaskEditorSheet(
                     }
                 }
                 errors.weekdays?.takeIf { visibleErrors }?.let { Text(stringResource(it), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary) }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.md)) {
                 EvoloTextField(minutes, { minutes = it.filter(Char::isDigit).take(3); hasEdited = true }, stringResource(R.string.task_minutes),

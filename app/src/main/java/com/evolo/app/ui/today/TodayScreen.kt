@@ -3,6 +3,8 @@ import com.evolo.app.ui.components.EvoloTag
 import com.evolo.app.ui.theme.enterQuietly
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -98,6 +100,9 @@ fun TodayScreen(
     val completedTasks = state.tasks.count { it.status != null }
     val taskCount = state.tasks.size
     val progress = if (taskCount == 0) 0f else completedTasks.toFloat() / taskCount
+    val motionEnabled = LocalMotionEnabled.current
+    val promptEnter = if (motionEnabled) expandVertically(Motion.standardSpec()) + fadeIn(Motion.Fade) else EnterTransition.None
+    val promptExit = if (motionEnabled) shrinkVertically(Motion.standardSpec()) + fadeOut(Motion.Fade) else ExitTransition.None
 
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
@@ -143,10 +148,13 @@ fun TodayScreen(
                     }
                 }
             }
-            if (state.lowValley != null || state.reviewWeekStartEpochDay != null || state.showWeeklyBackupReminder) {
                 item(key = "today-prompts") {
+                    AnimatedVisibility(
+                        state.lowValley != null || state.reviewWeekStartEpochDay != null || state.showWeeklyBackupReminder,
+                        enter = promptEnter, exit = promptExit,
+                    ) {
                     Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
-                        AnimatedVisibility(state.lowValley != null, enter = expandVertically(Motion.standardSpec()) + fadeIn(Motion.Fade), exit = shrinkVertically(Motion.standardSpec()) + fadeOut(Motion.Fade)) {
+                        AnimatedVisibility(state.lowValley != null, enter = promptEnter, exit = promptExit) {
                             state.lowValley?.let { candidate ->
                                 EvoloCard(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.fillMaxWidth().padding(EvoloSpacing.lg), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
@@ -163,10 +171,10 @@ fun TodayScreen(
                                 }
                             }
                         }
-            AnimatedVisibility(state.reviewWeekStartEpochDay != null, enter = expandVertically(Motion.standardSpec()) + fadeIn(Motion.Fade), exit = shrinkVertically(Motion.standardSpec()) + fadeOut(Motion.Fade)) {
+            AnimatedVisibility(state.reviewWeekStartEpochDay != null, enter = promptEnter, exit = promptExit) {
                 state.reviewWeekStartEpochDay?.let { weekStart -> EvoloTextButton(stringResource(R.string.review_last_week), { onOpenReview(weekStart) }) }
             }
-            AnimatedVisibility(state.showWeeklyBackupReminder, enter = expandVertically(Motion.standardSpec()) + fadeIn(Motion.Fade), exit = shrinkVertically(Motion.standardSpec()) + fadeOut(Motion.Fade)) {
+            AnimatedVisibility(state.showWeeklyBackupReminder, enter = promptEnter, exit = promptExit) {
                 EvoloTextButton(stringResource(R.string.backup_monday_prompt), onOpenSettings)
             }
                     }
@@ -187,6 +195,10 @@ fun TodayScreen(
                 }
             }
             item(key = "all-done") {
+                AnimatedVisibility(
+                    state.tasks.isNotEmpty() && state.tasks.all { it.status != null },
+                    enter = promptEnter, exit = promptExit,
+                ) {
                 Row(
                     modifier = Modifier.enterQuietly(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -196,6 +208,7 @@ fun TodayScreen(
                     state.dailyBonusPointsAwarded?.takeIf { it > 0 }?.let {
                         EvoloTag(stringResource(R.string.today_daily_bonus, it))
                     }
+                }
                 }
             }
         }
@@ -250,7 +263,7 @@ private fun TodayTaskCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = EvoloSpacing.lg, vertical = EvoloSpacing.md),
+                .padding(EvoloSpacing.lg),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
