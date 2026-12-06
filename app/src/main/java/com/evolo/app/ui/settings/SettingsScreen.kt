@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
@@ -54,6 +55,7 @@ import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloTheme
 import com.evolo.app.ui.theme.pressScale
 import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
+import com.evolo.app.ui.theme.screenContentPadding
 
 @Composable
 fun SettingsScreen(
@@ -128,8 +130,8 @@ fun SettingsScreen(
     }
     LaunchedEffect(saveFeedback.aiConfigRevision, draftsInitialized) {
         if (!draftsInitialized || saveFeedback.aiConfigRevision == appliedAiRevision) return@LaunchedEffect
-        aiBaseUrl = settings.aiBaseUrl
-        aiModel = settings.aiModel
+        saveFeedback.savedAiBaseUrl?.let { aiBaseUrl = it }
+        saveFeedback.savedAiModel?.let { aiModel = it }
         aiApiKey = ""
         appliedAiRevision = saveFeedback.aiConfigRevision
     }
@@ -146,7 +148,8 @@ fun SettingsScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp),
+        modifier = Modifier.fillMaxSize().imePadding(),
+        contentPadding = screenContentPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {

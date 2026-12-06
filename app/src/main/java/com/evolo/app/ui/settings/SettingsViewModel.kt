@@ -17,7 +17,6 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class SettingsUiState(
@@ -33,6 +32,8 @@ data class SettingsSaveFeedback(
     val fieldErrors: Map<SettingsRuleField, Int> = emptyMap(),
     val savedSettings: UserSettings? = null,
     val aiConfigRevision: Int = 0,
+    val savedAiBaseUrl: String? = null,
+    val savedAiModel: String? = null,
 )
 
 @HiltViewModel
@@ -146,8 +147,14 @@ class SettingsViewModel @Inject constructor(
                 settingsStore.setAiConfig(baseUrl, model)
                 if (apiKey.isNotBlank()) secretStore.write(apiKey.trim())
             }.onSuccess {
+                val savedSettings = settingsStore.get()
+                _settings.value = savedSettings
                 val current = _saveFeedback.value
-                _saveFeedback.value = current.copy(aiConfigRevision = current.aiConfigRevision + 1)
+                _saveFeedback.value = current.copy(
+                    aiConfigRevision = current.aiConfigRevision + 1,
+                    savedAiBaseUrl = savedSettings.aiBaseUrl,
+                    savedAiModel = savedSettings.aiModel,
+                )
                 _message.value = com.evolo.app.R.string.ai_config_saved
             }.onFailure {
                 _message.value = com.evolo.app.R.string.ai_config_invalid
