@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +62,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsState()
+    val settingsLoaded by viewModel.settingsLoaded.collectAsState()
+    val saveFeedback by viewModel.saveFeedback.collectAsState()
     var permissionRefresh by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         permissionRefresh++
@@ -79,14 +82,17 @@ fun SettingsScreen(
     }
     val message by viewModel.message.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    var dayStartHour by remember { mutableStateOf("4") }
-    var leaveQuota by remember { mutableStateOf("2") }
-    var dailyBonus by remember { mutableStateOf("5") }
-    var reminder1 by remember { mutableStateOf("") }
-    var reminder2 by remember { mutableStateOf("") }
-    var aiBaseUrl by remember { mutableStateOf("") }
-    var aiModel by remember { mutableStateOf("") }
-    var aiApiKey by remember { mutableStateOf("") }
+    var dayStartHour by rememberSaveable { mutableStateOf("4") }
+    var leaveQuota by rememberSaveable { mutableStateOf("2") }
+    var dailyBonus by rememberSaveable { mutableStateOf("5") }
+    var reminder1 by rememberSaveable { mutableStateOf("") }
+    var reminder2 by rememberSaveable { mutableStateOf("") }
+    var aiBaseUrl by rememberSaveable { mutableStateOf("") }
+    var aiModel by rememberSaveable { mutableStateOf("") }
+    var aiApiKey by rememberSaveable { mutableStateOf("") }
+    var draftsInitialized by rememberSaveable { mutableStateOf(false) }
+    var appliedRuleRevision by rememberSaveable { mutableIntStateOf(0) }
+    var appliedAiRevision by rememberSaveable { mutableIntStateOf(0) }
     var importUri by remember { mutableStateOf<Uri?>(null) }
 
     val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -96,19 +102,40 @@ fun SettingsScreen(
         importUri = uri
     }
 
-    LaunchedEffect(settings) {
-        dayStartHour = settings.dayStartHour.toString()
-        leaveQuota = settings.monthlyLeaveQuota.toString()
-        dailyBonus = settings.dailyBonusPoints.toString()
-        reminder1 = settings.reminderTimes.getOrNull(0).orEmpty()
-        reminder2 = settings.reminderTimes.getOrNull(1).orEmpty()
+    LaunchedEffect(settingsLoaded, settings) {
+        if (settingsLoaded && !draftsInitialized) {
+            dayStartHour = settings.dayStartHour.toString()
+            leaveQuota = settings.monthlyLeaveQuota.toString()
+            dailyBonus = settings.dailyBonusPoints.toString()
+            reminder1 = settings.reminderTimes.getOrNull(0).orEmpty()
+            reminder2 = settings.reminderTimes.getOrNull(1).orEmpty()
+            aiBaseUrl = settings.aiBaseUrl
+            aiModel = settings.aiModel
+            draftsInitialized = true
+        }
+    }
+    LaunchedEffect(saveFeedback.revision, draftsInitialized) {
+        val savedSettings = saveFeedback.savedSettings ?: return@LaunchedEffect
+        if (!draftsInitialized || saveFeedback.revision == appliedRuleRevision) return@LaunchedEffect
+        if (SettingsRuleField.DAY_START in saveFeedback.savedFields) dayStartHour = savedSettings.dayStartHour.toString()
+        if (SettingsRuleField.LEAVE_QUOTA in saveFeedback.savedFields) leaveQuota = savedSettings.monthlyLeaveQuota.toString()
+        if (SettingsRuleField.DAILY_BONUS in saveFeedback.savedFields) dailyBonus = savedSettings.dailyBonusPoints.toString()
+        if (SettingsRuleField.REMINDERS in saveFeedback.savedFields) {
+            reminder1 = savedSettings.reminderTimes.getOrNull(0).orEmpty()
+            reminder2 = savedSettings.reminderTimes.getOrNull(1).orEmpty()
+        }
+        appliedRuleRevision = saveFeedback.revision
+    }
+    LaunchedEffect(saveFeedback.aiConfigRevision, draftsInitialized) {
+        if (!draftsInitialized || saveFeedback.aiConfigRevision == appliedAiRevision) return@LaunchedEffect
         aiBaseUrl = settings.aiBaseUrl
         aiModel = settings.aiModel
+        aiApiKey = ""
+        appliedAiRevision = saveFeedback.aiConfigRevision
     }
     LaunchedEffect(message) {
         message?.let {
             snackbarHostState.showSnackbar(context.getString(it))
-            if (it == R.string.ai_config_saved) aiApiKey = ""
             viewModel.clearMessage()
         }
     }
@@ -259,6 +286,7 @@ fun SettingsScreen(
                     placeholder = { Text(stringResource(R.string.time_example_morning)) },
                     singleLine = true,
                 )
+                saveFeedback.fieldErrors[SettingsRuleField.REMINDERS]?.let { Text(stringResource(it), color = EvoloTheme.colors.inkSecondary) }
                 OutlinedTextField(
                     value = reminder2,
                     onValueChange = { reminder2 = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5) },
@@ -272,18 +300,21 @@ fun SettingsScreen(
                     label = { Text(stringResource(R.string.day_start_hour)) },
                     singleLine = true,
                 )
+                saveFeedback.fieldErrors[SettingsRuleField.DAY_START]?.let { Text(stringResource(it), color = EvoloTheme.colors.inkSecondary) }
                 OutlinedTextField(
                     value = leaveQuota,
                     onValueChange = { leaveQuota = it.filter(Char::isDigit).take(2) },
                     label = { Text(stringResource(R.string.monthly_leave_quota)) },
                     singleLine = true,
                 )
+                saveFeedback.fieldErrors[SettingsRuleField.LEAVE_QUOTA]?.let { Text(stringResource(it), color = EvoloTheme.colors.inkSecondary) }
                 OutlinedTextField(
                     value = dailyBonus,
                     onValueChange = { dailyBonus = it.filter(Char::isDigit).take(4) },
                     label = { Text(stringResource(R.string.daily_bonus_points)) },
                     singleLine = true,
                 )
+                saveFeedback.fieldErrors[SettingsRuleField.DAILY_BONUS]?.let { Text(stringResource(it), color = EvoloTheme.colors.inkSecondary) }
                 val saveSettingsInteraction = rememberPressScaleInteractionSource()
                 OutlinedButton(
                     onClick = {

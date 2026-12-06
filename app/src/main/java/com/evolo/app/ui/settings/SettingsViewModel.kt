@@ -17,12 +17,22 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val settings: UserSettings = UserSettings(),
     val message: Int? = null,
+)
+
+enum class SettingsRuleField { DAY_START, LEAVE_QUOTA, DAILY_BONUS, REMINDERS }
+
+data class SettingsSaveFeedback(
+    val revision: Int = 0,
+    val savedFields: Set<SettingsRuleField> = emptySet(),
+    val fieldErrors: Map<SettingsRuleField, Int> = emptyMap(),
+    val savedSettings: UserSettings? = null,
+    val aiConfigRevision: Int = 0,
 )
 
 @HiltViewModel
@@ -36,34 +46,90 @@ class SettingsViewModel @Inject constructor(
     private val _message = MutableStateFlow<Int?>(null)
     val message: StateFlow<Int?> = _message
 
-    val settings: StateFlow<UserSettings> = settingsStore.settings.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        UserSettings(),
-    )
+    private val _settings = MutableStateFlow(UserSettings())
+    val settings: StateFlow<UserSettings> = _settings
+    private val _settingsLoaded = MutableStateFlow(false)
+    val settingsLoaded: StateFlow<Boolean> = _settingsLoaded
+    private val _saveFeedback = MutableStateFlow(SettingsSaveFeedback())
+    val saveFeedback: StateFlow<SettingsSaveFeedback> = _saveFeedback
+
+    init {
+        viewModelScope.launch {
+            settingsStore.settings.collect { value ->
+                _settings.value = value
+                _settingsLoaded.value = true
+            }
+        }
+    }
 
     fun save(dayStartHour: Int, leaveQuota: Int, dailyBonus: Int, times: List<String>) {
         viewModelScope.launch {
             _message.value = null
-            val parsedTimes = times.map(String::trim).filter(String::isNotEmpty)
-            runCatching {
-                require(dayStartHour in 0..23)
-                require(leaveQuota in 0..31)
-                require(dailyBonus in 0..1000)
-                require(parsedTimes.size <= 2)
-                parsedTimes.forEach(java.time.LocalTime::parse)
-                val previousTimes = settingsStore.get().reminderTimes
+            val errors = mutableMapOf<SettingsRuleField, Int>()
+            val saved = mutableSetOf<SettingsRuleField>()
+            val previousTimes = settingsStore.get().reminderTimes
+
+            if (!SettingsInputRules.isValidDayStartHour(dayStartHour)) {
+                errors[SettingsRuleField.DAY_START] = com.evolo.app.R.string.settings_day_start_invalid
+            } else saveField(SettingsRuleField.DAY_START, errors, saved) {
                 settingsStore.setDayStartHour(dayStartHour)
-                settingsStore.setMonthlyLeaveQuota(leaveQuota)
-                settingsStore.setDailyBonusPoints(dailyBonus)
-                settingsStore.setReminderTimes(parsedTimes)
-                reminderScheduler.replaceSchedule(previousTimes)
-            }.onSuccess {
-                _message.value = com.evolo.app.R.string.settings_saved
-            }.onFailure {
-                _message.value = com.evolo.app.R.string.reminder_time_invalid
             }
+
+            if (!SettingsInputRules.isValidLeaveQuota(leaveQuota)) {
+                errors[SettingsRuleField.LEAVE_QUOTA] = com.evolo.app.R.string.settings_leave_quota_invalid
+            } else saveField(SettingsRuleField.LEAVE_QUOTA, errors, saved) {
+                settingsStore.setMonthlyLeaveQuota(leaveQuota)
+            }
+
+            if (!SettingsInputRules.isValidDailyBonus(dailyBonus)) {
+                errors[SettingsRuleField.DAILY_BONUS] = com.evolo.app.R.string.settings_daily_bonus_invalid
+            } else saveField(SettingsRuleField.DAILY_BONUS, errors, saved) {
+                settingsStore.setDailyBonusPoints(dailyBonus)
+            }
+
+            val normalizedTimes = SettingsInputRules.normalizeReminderTimes(times)
+            if (normalizedTimes == null) {
+                errors[SettingsRuleField.REMINDERS] = com.evolo.app.R.string.reminder_time_invalid
+            } else {
+                val remindersSaved = runCatching { settingsStore.setReminderTimes(normalizedTimes) }
+                if (remindersSaved.isSuccess) {
+                    saved += SettingsRuleField.REMINDERS
+                    runCatching { reminderScheduler.replaceSchedule(previousTimes) }
+                        .onFailure { errors[SettingsRuleField.REMINDERS] = com.evolo.app.R.string.reminder_schedule_failed }
+                } else {
+                    errors[SettingsRuleField.REMINDERS] = com.evolo.app.R.string.reminder_schedule_failed
+                }
+            }
+
+            val savedSettings = settingsStore.get()
+            _settings.value = savedSettings
+            val current = _saveFeedback.value
+            _saveFeedback.value = current.copy(
+                revision = current.revision + 1,
+                savedFields = saved,
+                fieldErrors = errors,
+                savedSettings = savedSettings,
+            )
+            if (saved.isNotEmpty()) _message.value = com.evolo.app.R.string.settings_saved
         }
+    }
+
+    private suspend fun saveField(
+        field: SettingsRuleField,
+        errors: MutableMap<SettingsRuleField, Int>,
+        saved: MutableSet<SettingsRuleField>,
+        save: suspend () -> Unit,
+    ) {
+        runCatching { save() }
+            .onSuccess { saved += field }
+            .onFailure {
+                errors[field] = when (field) {
+                    SettingsRuleField.DAY_START -> com.evolo.app.R.string.settings_day_start_failed
+                    SettingsRuleField.LEAVE_QUOTA -> com.evolo.app.R.string.settings_leave_quota_failed
+                    SettingsRuleField.DAILY_BONUS -> com.evolo.app.R.string.settings_daily_bonus_failed
+                    SettingsRuleField.REMINDERS -> com.evolo.app.R.string.reminder_schedule_failed
+                }
+            }
     }
 
     fun scheduleTestReminder() {
@@ -80,6 +146,8 @@ class SettingsViewModel @Inject constructor(
                 settingsStore.setAiConfig(baseUrl, model)
                 if (apiKey.isNotBlank()) secretStore.write(apiKey.trim())
             }.onSuccess {
+                val current = _saveFeedback.value
+                _saveFeedback.value = current.copy(aiConfigRevision = current.aiConfigRevision + 1)
                 _message.value = com.evolo.app.R.string.ai_config_saved
             }.onFailure {
                 _message.value = com.evolo.app.R.string.ai_config_invalid

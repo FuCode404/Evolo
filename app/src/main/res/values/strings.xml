@@ -78,7 +78,14 @@
     <string name="daily_bonus_points">全勤奖励积分</string>
     <string name="reminder_times">每日提醒时间（最多 2 个）</string>
     <string name="settings_saved">已保存</string>
-    <string name="reminder_time_invalid">时间格式请使用 HH:mm</string>
+    <string name="settings_day_start_invalid">一天起始时间须为 0–23 小时</string>
+    <string name="settings_leave_quota_invalid">请假券数量须为 0–31</string>
+    <string name="settings_daily_bonus_invalid">全勤积分须为 0–1000</string>
+    <string name="settings_day_start_failed">一天起始时间保存失败</string>
+    <string name="settings_leave_quota_failed">请假券保存失败</string>
+    <string name="settings_daily_bonus_failed">全勤积分保存失败</string>
+    <string name="reminder_time_invalid">提醒时间请使用 H:mm 或 HH:mm，例如 9:30</string>
+    <string name="reminder_schedule_failed">提醒时间已保存，但系统提醒未能更新</string>
     <string name="open_app_settings">打开应用通知设置</string>
     <string name="battery_settings">电池设置</string>
     <string name="exact_alarm_settings">精确闹钟设置</string>
