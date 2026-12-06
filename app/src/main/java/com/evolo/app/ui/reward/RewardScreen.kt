@@ -1,5 +1,6 @@
 package com.evolo.app.ui.reward
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +41,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -70,10 +70,9 @@ import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import com.evolo.app.ui.theme.screenContentPadding
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.ExperimentalMaterial3Api
-
+import com.evolo.app.ui.components.EvoloBlockTitle
 @Composable
 fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
-    val context = LocalContext.current
     val state by viewModel.state.collectAsState()
     val saving by viewModel.saving.collectAsState()
     val message by viewModel.message.collectAsState()
@@ -82,12 +81,15 @@ fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var redeemingReward by remember { mutableStateOf<RewardEntity?>(null) }
     var balanceBeforeRedeem by remember { mutableIntStateOf(0) }
-    LaunchedEffect(message) {
-        message?.let { snackbar.showSnackbar(context.getString(it)); viewModel.clearMessage() }
+    val messageText = message?.let { stringResource(it) }
+    val archivedText = stringResource(R.string.archived)
+    val undoText = stringResource(R.string.undo)
+    LaunchedEffect(messageText) {
+        messageText?.let { snackbar.showSnackbar(it); viewModel.clearMessage() }
     }
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, archivedText, undoText) {
         viewModel.archivedRewards.collect { rewardId ->
-            if (snackbar.showSnackbar(context.getString(R.string.archived), context.getString(R.string.undo)) == SnackbarResult.ActionPerformed) {
+            if (snackbar.showSnackbar(archivedText, undoText) == SnackbarResult.ActionPerformed) {
                 viewModel.restore(rewardId)
             }
         }
@@ -99,18 +101,23 @@ fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
             verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md),
         ) {
             item(key = "reward-header") {
-                EvoloPageHeader(
-                    title = stringResource(R.string.tab_reward),
-                    balance = state.balance,
-                    modifier = Modifier.padding(bottom = EvoloSpacing.xl),
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = EvoloSpacing.xl),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    EvoloAddButton(stringResource(R.string.reward_add)) { editingReward = null; editorOpen = true }
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.points_label), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+                        RollingNumber(state.balance)
+                    }
+                    EvoloPrimaryButton(
+                        text = stringResource(R.string.reward_add),
+                        onClick = { editingReward = null; editorOpen = true },
+                        leading = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                    )
                 }
             }
             if (state.rewards.isEmpty()) item(key = "reward-empty") {
-                Column(Modifier.fillMaxWidth().padding(vertical = EvoloSpacing.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
-                    Text(stringResource(R.string.reward_empty), color = EvoloTheme.colors.inkSecondary)
-                }
+                Text(stringResource(R.string.reward_empty), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
             }
             items(state.rewards.sortedWith(compareBy<RewardEntity> { state.balance < it.cost }.thenBy { it.cost }), key = RewardEntity::id) { reward ->
                 Box(Modifier.animateItem()) {
@@ -125,7 +132,7 @@ fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
             }
             item(key = "history-title") {
                 Column(Modifier.padding(top = EvoloSpacing.xl), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
-                    EvoloSectionTitle(stringResource(R.string.redemption_history))
+                    EvoloBlockTitle(stringResource(R.string.redemption_history))
                     if (state.history.isEmpty()) Text(stringResource(R.string.reward_empty_history), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
                 }
             }

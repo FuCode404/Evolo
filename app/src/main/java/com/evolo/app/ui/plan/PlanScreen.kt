@@ -58,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import android.app.TimePickerDialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.evolo.app.R
 import com.evolo.app.data.db.ScheduleType
@@ -82,8 +81,6 @@ import com.evolo.app.ui.components.EvoloTextButton
 import com.evolo.app.ui.components.EvoloTextField
 import com.evolo.app.ui.components.EvoloTimeField
 import com.evolo.app.ui.components.validateTaskEditor
-import com.evolo.app.ui.settings.SettingsInputRules
-import java.time.LocalTime
 
 private val weekdayLabels = listOf(
     R.string.week_mon,
@@ -336,8 +333,7 @@ private fun TaskEditorSheet(
                             stringResource(R.string.save),
                             onClick = {
                                 if (errors.isValid && !saving) {
-                                    val normalized = if (reminder.isBlank()) "" else SettingsInputRules.normalizeReminderTime(reminder) ?: return@EvoloPrimaryButton
-                                    onSave(title, note, schedule, weekdays, minutes.toIntOrNull(), points.toInt(), normalized)
+                                    onSave(title, note, schedule, weekdays, minutes.toIntOrNull(), points.toInt(), reminder)
                                 }
                             },
                             modifier = Modifier.weight(1f),

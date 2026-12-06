@@ -1,7 +1,6 @@
 package com.evolo.app.ui.settings
 
 import android.Manifest
-import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -61,12 +60,12 @@ import com.evolo.app.ui.components.EvoloSegmented
 import com.evolo.app.ui.components.EvoloSwitch
 import com.evolo.app.ui.components.EvoloTextButton
 import com.evolo.app.ui.components.EvoloTextField
+import com.evolo.app.ui.components.EvoloTimeField
 import com.evolo.app.ui.components.EvoloPageHeader
 import com.evolo.app.ui.theme.EvoloSpacing
 import com.evolo.app.ui.theme.EvoloTheme
 import com.evolo.app.ui.theme.Motion
 import com.evolo.app.ui.theme.screenContentPadding
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -95,7 +94,6 @@ fun SettingsScreen(
     var appliedRuleRevision by rememberSaveable { mutableIntStateOf(0) }
     var appliedAiRevision by rememberSaveable { mutableIntStateOf(0) }
     var showImportConfirmation by remember { mutableStateOf<Uri?>(null) }
-    var editingReminder by remember { mutableStateOf<Int?>(null) }
 
     val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let(viewModel::exportBackup)
@@ -246,16 +244,8 @@ fun SettingsScreen(
             }
             item {
                 SettingsGroup(stringResource(R.string.reminder_background_title)) {
-                    SettingsRow(stringResource(R.string.reminder_times)) {
-                        ReminderTimeRow(reminder1, R.string.time_example_morning, onPick = { editingReminder = 0 }) {
-                            reminder1 = ""
-                        }
-                    }
-                    SettingsRow(stringResource(R.string.reminder_second_time)) {
-                        ReminderTimeRow(reminder2, R.string.time_example_evening, onPick = { editingReminder = 1 }) {
-                            reminder2 = ""
-                        }
-                    }
+                    EvoloTimeField(reminder1, { reminder1 = it }, stringResource(R.string.reminder_times))
+                    EvoloTimeField(reminder2, { reminder2 = it }, stringResource(R.string.reminder_second_time))
                     feedback.fieldErrors[SettingsRuleField.REMINDERS]?.let { InlineError(it) }
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenBatteryGuide),
@@ -273,23 +263,6 @@ fun SettingsScreen(
         SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter))
     }
 
-    LaunchedEffect(editingReminder) {
-        val index = editingReminder ?: return@LaunchedEffect
-        val current = if (index == 0) reminder1 else reminder2
-        val parsed = SettingsInputRules.normalizeReminderTime(current)?.let(LocalTime::parse)
-            ?: LocalTime.of(if (index == 0) 9 else 20, 0)
-        TimePickerDialog(
-            context,
-            { _, hour, minute ->
-                val value = "%02d:%02d".format(hour, minute)
-                if (index == 0) reminder1 = value else reminder2 = value
-                editingReminder = null
-            },
-            parsed.hour,
-            parsed.minute,
-            true,
-        ).apply { setOnDismissListener { editingReminder = null } }.show()
-    }
     showImportConfirmation?.let { uri ->
         AlertDialog(
             onDismissRequest = { showImportConfirmation = null },
@@ -326,18 +299,6 @@ private fun SettingsRow(label: String, control: @Composable () -> Unit) {
         Text(label, modifier = Modifier.weight(1f), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
         Spacer(Modifier.width(EvoloSpacing.sm))
         control()
-    }
-}
-
-@Composable
-private fun ReminderTimeRow(value: String, placeholder: Int, onPick: () -> Unit, onClear: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
-        EvoloSecondaryButton(
-            text = value.ifBlank { stringResource(placeholder) },
-            onClick = onPick,
-            modifier = Modifier.width(104.dp),
-        )
-        if (value.isNotBlank()) EvoloTextButton(stringResource(R.string.clear), onClear)
     }
 }
 

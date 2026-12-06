@@ -65,7 +65,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CollectionInfo
@@ -232,31 +231,44 @@ private fun StatsTopBar(hasUnviewedReview: Boolean, onOpenReview: () -> Unit) {
 
 @Composable
 private fun StatsOverview(completionRate: Float?, streak: Int, points: Int) {
-    val values = listOf(completionRate?.let { "${(it * 100).toInt()}%" } ?: "—", stringResource(R.string.streak_days_count, streak), "$points")
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val display = EvoloTheme.typography.display.copy(fontFeatureSettings = "tnum")
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val availableWidth = with(density) { ((maxWidth - EvoloSpacing.md * 2) / 3).toPx() }
-    val measuredWidth = values.maxOf { value -> value.sumOf { char -> measurer.measure(AnnotatedString(char.toString()), display, softWrap = false).size.width } }.coerceAtLeast(1)
-    val style = display.copy(fontSize = display.fontSize * (availableWidth / measuredWidth).coerceIn(0.1f, 1f))
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.md)) {
-        OverviewValue(
-            modifier = Modifier.weight(1f),
-            label = stringResource(R.string.stats_this_week),
-            value = values[0], style = style,
-        )
-        OverviewValue(Modifier.weight(1f), stringResource(R.string.streak_label), values[1], style)
-        OverviewValue(Modifier.weight(1f), stringResource(R.string.stats_total_points), values[2], style)
-    }
+    val percent = completionRate?.let { (it * 100).toInt().toString() }
+    val items = listOf(
+        Triple(stringResource(R.string.stats_this_week), percent ?: "—", if (percent != null) "%" else null),
+        Triple(stringResource(R.string.streak_label), streak.toString(), stringResource(R.string.stats_unit_day)),
+        Triple(stringResource(R.string.stats_total_points), points.toString(), null),
+    )
+    val longest = items.maxOf { it.second.length }
+    val digits = EvoloTheme.typography.display.copy(
+        fontSize = when {
+            longest <= 3 -> 32.sp
+            longest == 4 -> 28.sp
+            else -> 24.sp
+        },
+        lineHeight = 40.sp,
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.md)) {
+        items.forEach { (label, value, unit) ->
+            OverviewValue(Modifier.weight(1f), label, value, unit, digits)
+        }
     }
 }
 
 @Composable
-private fun OverviewValue(modifier: Modifier, label: String, value: String, style: TextStyle) {
-    Column(modifier.clipToBounds(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
-        Text(label, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { RollingDigits(value, style) }
+private fun OverviewValue(modifier: Modifier, label: String, value: String, unit: String?, style: TextStyle) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+        Text(label, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary, maxLines = 1)
+        Row(verticalAlignment = Alignment.Bottom) {
+            RollingDigits(value, style)
+            unit?.let {
+                Text(
+                    it,
+                    modifier = Modifier.padding(start = EvoloSpacing.xs, bottom = 5.dp),
+                    style = EvoloTheme.typography.body,
+                    color = EvoloTheme.colors.inkSecondary,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -373,7 +385,6 @@ private fun CompletionChart(
     motionEnabled: Boolean,
     onSelect: (StatsChartPoint) -> Unit,
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
     val ink = EvoloTheme.colors.ink
     val line = EvoloTheme.colors.line
@@ -442,29 +453,28 @@ private fun CompletionChart(
         type = HapticFeedbackType.SegmentTick,
     )
     val selectLatest by rememberUpdatedState(onSelect)
-    val axisLabels = remember(points, range, todayEpochDay, context) {
+    val weekdayLabels = listOf(
+        stringResource(R.string.week_mon), stringResource(R.string.week_tue), stringResource(R.string.week_wed),
+        stringResource(R.string.week_thu), stringResource(R.string.week_fri), stringResource(R.string.week_sat),
+        stringResource(R.string.week_sun),
+    )
+    val axisLabels = remember(points, range, todayEpochDay, weekdayLabels) {
         points.mapIndexed { index, point ->
             val date = LocalDate.ofEpochDay(point.periodStartEpochDay)
             when (range) {
-                StatsRange.WEEK -> when (date.dayOfWeek.value) {
-                    1 -> context.getString(R.string.week_mon)
-                    2 -> context.getString(R.string.week_tue)
-                    3 -> context.getString(R.string.week_wed)
-                    4 -> context.getString(R.string.week_thu)
-                    5 -> context.getString(R.string.week_fri)
-                    6 -> context.getString(R.string.week_sat)
-                    else -> context.getString(R.string.week_sun)
-                }
+                StatsRange.WEEK -> weekdayLabels[date.dayOfWeek.value - 1]
                 StatsRange.MONTH -> if (index % 5 == 0 || index == points.lastIndex) "${date.dayOfMonth}" else ""
                 StatsRange.YEAR -> "${date.monthValue}"
             }
         }
     }
+    val accessibleDayFormat = stringResource(R.string.stats_accessible_day)
+    val accessibleMonthFormat = stringResource(R.string.stats_accessible_month)
     val accessibilityActions = points.mapIndexed { index, point ->
         val date = LocalDate.ofEpochDay(point.periodStartEpochDay)
         val label = when (range) {
-            StatsRange.WEEK, StatsRange.MONTH -> context.getString(R.string.stats_accessible_day, date.monthValue, date.dayOfMonth)
-            StatsRange.YEAR -> context.getString(R.string.stats_accessible_month, date.year, date.monthValue)
+            StatsRange.WEEK, StatsRange.MONTH -> java.lang.String.format(java.util.Locale.getDefault(), accessibleDayFormat, date.monthValue, date.dayOfMonth)
+            StatsRange.YEAR -> java.lang.String.format(java.util.Locale.getDefault(), accessibleMonthFormat, date.year, date.monthValue)
         }
         CustomAccessibilityAction(
             label = if (point.completionRate == null) label else "$label ${(point.completionRate * 100).toInt()}%",
@@ -587,7 +597,6 @@ private fun Heatmap(
     motionEnabled: Boolean,
     onSelect: (Long) -> Unit,
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
     val ink = EvoloTheme.colors.ink
     val inkSecondary = EvoloTheme.colors.inkSecondary
@@ -622,20 +631,23 @@ private fun Heatmap(
         }
     }
     val dayDescription = stringResource(R.string.stats_heatmap_accessibility)
+    val previousDayLabel = stringResource(R.string.stats_previous_day)
+    val nextDayLabel = stringResource(R.string.stats_next_day)
+    val todayLabel = stringResource(R.string.stats_today)
     val hapticSelect = rememberHapticAction(onClick = {}, type = HapticFeedbackType.SegmentTick)
     val selectedDay = selectedEpochDay ?: todayEpochDay
     val actions = listOf(
-        CustomAccessibilityAction(context.getString(R.string.stats_previous_day)) {
+        CustomAccessibilityAction(previousDayLabel) {
             hapticSelect()
             selection.value(selectedDay - 1)
             true
         },
-        CustomAccessibilityAction(context.getString(R.string.stats_next_day)) {
+        CustomAccessibilityAction(nextDayLabel) {
             hapticSelect()
             selection.value(minOf(selectedDay + 1, todayEpochDay))
             true
         },
-        CustomAccessibilityAction(context.getString(R.string.stats_today)) {
+        CustomAccessibilityAction(todayLabel) {
             hapticSelect()
             selection.value(todayEpochDay)
             true

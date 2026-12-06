@@ -1,6 +1,5 @@
 package com.evolo.app.ui.components
 
-import android.app.TimePickerDialog
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -33,12 +32,14 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,10 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -64,8 +65,6 @@ import com.evolo.app.ui.theme.Motion
 import com.evolo.app.ui.theme.pressScale
 import com.evolo.app.ui.theme.rememberHapticAction
 import com.evolo.app.R
-import com.evolo.app.ui.settings.SettingsInputRules
-import java.time.LocalTime
 
 @Composable
 fun EvoloPrimaryButton(
@@ -287,38 +286,34 @@ fun EvoloTimeField(
     error: String? = null,
     enabled: Boolean = true,
 ) {
-    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
-        Text(label, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
         Row(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).border(1.dp, EvoloTheme.colors.line, shape),
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                .pressScale(enabled = enabled, role = Role.Button) {
+                    focusManager.clearFocus()
+                    keyboard?.hide()
+                    pickerOpen = true
+                }.padding(vertical = EvoloSpacing.md),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm),
         ) {
-            Box(
-                Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                    .pressScale(enabled = enabled, role = Role.Button) { pickerOpen = true }
-                    .padding(horizontal = EvoloSpacing.lg, vertical = EvoloSpacing.md),
-            ) {
-                Text(value.ifBlank { stringResource(R.string.not_set) }, style = EvoloTheme.typography.body,
-                    color = if (value.isBlank()) EvoloTheme.colors.inkSecondary else EvoloTheme.colors.ink)
-            }
-            if (value.isNotBlank()) EvoloTextButton(stringResource(R.string.clear), { onValueChange("") }, enabled = enabled)
+            Text(label, modifier = Modifier.weight(1f), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
+            Text(value.ifBlank { stringResource(R.string.not_set) }, style = EvoloTheme.typography.body,
+                color = if (value.isBlank()) EvoloTheme.colors.inkSecondary else EvoloTheme.colors.ink)
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = EvoloTheme.colors.inkSecondary, modifier = Modifier.size(20.dp))
         }
         error?.let { Text(it, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary) }
     }
     if (pickerOpen) {
-        val parsed = SettingsInputRules.normalizeReminderTime(value)?.let(LocalTime::parse) ?: LocalTime.of(21, 30)
-        DisposableEffect(context) {
-            val dialog = TimePickerDialog(context, { _, hour, minute ->
-                onValueChange("%02d:%02d".format(java.util.Locale.ROOT, hour, minute))
-                pickerOpen = false
-            }, parsed.hour, parsed.minute, true)
-            dialog.setOnDismissListener { pickerOpen = false }
-            dialog.show()
-            onDispose { dialog.dismiss() }
-        }
+        EvoloTimePickerSheet(
+            initial = value,
+            onConfirm = { onValueChange(it); pickerOpen = false },
+            onClear = if (value.isNotBlank()) ({ onValueChange(""); pickerOpen = false }) else null,
+            onDismiss = { pickerOpen = false },
+        )
     }
 }
 

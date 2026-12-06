@@ -1,5 +1,6 @@
 package com.evolo.app.ui.today
-
+import com.evolo.app.ui.components.EvoloTag
+import com.evolo.app.ui.theme.enterQuietly
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -116,14 +117,17 @@ fun TodayScreen(
             verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md),
         ) {
             item(key = "today-overview") {
-                Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+                Column(
+                    modifier = Modifier.padding(bottom = EvoloSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(EvoloSpacing.lg),
+                ) {
                     EvoloPageHeader(
                         title = state.date.format(DateTimeFormatter.ofPattern("M月d日", Locale.SIMPLIFIED_CHINESE)),
                         titleSuffix = state.date.format(DateTimeFormatter.ofPattern("EEEE", Locale.SIMPLIFIED_CHINESE)),
-                        subtitle = stringResource(R.string.streak_value, state.streak),
                         balance = state.points,
-                        modifier = Modifier.padding(bottom = EvoloSpacing.xl),
-                    )
+                    ) {
+                        EvoloTag(stringResource(R.string.streak_value, state.streak))
+                    }
                     if (state.tasks.isNotEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
                             Text(stringResource(R.string.today_progress, completedTasks, taskCount), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
@@ -182,13 +186,15 @@ fun TodayScreen(
                     }
                 }
             }
-            if (state.tasks.isNotEmpty() && state.tasks.all { it.status != null }) {
-                item(key = "all-done") {
-                    Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
-                        Text(stringResource(R.string.today_done), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
-                        state.dailyBonusPointsAwarded?.takeIf { it > 0 }?.let {
-                            Text(stringResource(R.string.today_daily_bonus, it), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
-                        }
+            item(key = "all-done") {
+                Row(
+                    modifier = Modifier.enterQuietly(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm),
+                ) {
+                    Text(stringResource(R.string.today_done), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
+                    state.dailyBonusPointsAwarded?.takeIf { it > 0 }?.let {
+                        EvoloTag(stringResource(R.string.today_daily_bonus, it))
                     }
                 }
             }
