@@ -41,6 +41,7 @@ data class TodayUiState(
     val date: LocalDate = LocalDate.ofEpochDay(0),
     val tasks: List<TodayTask> = emptyList(),
     val points: Int = 0,
+    val dailyBonusPointsAwarded: Int? = null,
     val streak: Int = 0,
     val reviewWeekStartEpochDay: Long? = null,
     val lowValley: LowValleyCandidate? = null,
@@ -69,9 +70,10 @@ class TodayViewModel @Inject constructor(
             combine(
                 taskRepository.observeActive(),
                 checkInRepository.observeForDay(epochDay),
-                pointsRepository.balance,
+                combine(pointsRepository.balance, pointsRepository.observeDailyBonus(epochDay)) { balance, bonus -> balance to bonus },
             ) { tasks, checkIns, points -> Triple(tasks, checkIns, points) }
-                .mapLatest { (tasks, checkIns, points) ->
+                .mapLatest { (tasks, checkIns, pointValues) ->
+                    val (points, dailyBonus) = pointValues
                     val dueTasks = tasks.filter { task ->
                         !task.archived && com.evolo.app.domain.TaskSchedule.isScheduled(
                             task.scheduleType,
@@ -122,6 +124,7 @@ class TodayViewModel @Inject constructor(
                             TodayTask(task, checkIn?.status, checkIn?.actualMinutes, checkIn?.note)
                         },
                         points = points,
+                        dailyBonusPointsAwarded = dailyBonus.takeIf { it > 0 },
                         streak = checkInRepository.currentStreak(epochDay, settings),
                         reviewWeekStartEpochDay = reviewWeekStart,
                         lowValley = showLowValley,

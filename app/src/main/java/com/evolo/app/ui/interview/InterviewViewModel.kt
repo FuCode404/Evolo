@@ -107,6 +107,18 @@ data class InterviewUiState(
     val expandedTaskIndices: Set<Int> = emptySet(),
 )
 
+internal fun normalizeChinesePunctuation(value: String): String =
+    Regex("(?<=[\\p{IsHan}])[?!:;，,]").replace(value) { match ->
+        when (match.value) {
+            "?" -> "？"
+            "!" -> "！"
+            ":" -> "："
+            ";" -> "；"
+            "," -> "，"
+            else -> match.value
+        }
+    }
+
 internal fun InterviewUiState.restoreQuestionProgress(questionsAsked: Int, maxQuestions: Int = 8) = copy(
     questionsAsked = questionsAsked,
     questionNumber = questionsAsked,

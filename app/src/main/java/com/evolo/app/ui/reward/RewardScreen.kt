@@ -56,6 +56,8 @@ import com.evolo.app.ui.components.EvoloSectionTitle
 import com.evolo.app.ui.components.EvoloTextButton
 import com.evolo.app.ui.components.EvoloTextField
 import com.evolo.app.ui.components.EvoloTimeField
+import com.evolo.app.ui.components.EvoloPageHeader
+import com.evolo.app.ui.components.EvoloAddButton
 import com.evolo.app.ui.components.validateRewardEditor
 import com.evolo.app.ui.theme.EvoloSpacing
 import com.evolo.app.ui.theme.EvoloTheme
@@ -94,20 +96,16 @@ fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = screenContentPadding(),
-            verticalArrangement = Arrangement.spacedBy(EvoloSpacing.section),
+            verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md),
         ) {
             item(key = "reward-header") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.points_label), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
-                    RollingNumber(state.balance, style = EvoloTheme.typography.display)
+                EvoloPageHeader(
+                    title = stringResource(R.string.tab_reward),
+                    balance = state.balance,
+                    modifier = Modifier.padding(bottom = EvoloSpacing.xl),
+                ) {
+                    EvoloAddButton(stringResource(R.string.reward_add)) { editingReward = null; editorOpen = true }
                 }
-                EvoloPrimaryButton(
-                    stringResource(R.string.reward_add),
-                    { editingReward = null; editorOpen = true },
-                    leading = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                )
-            }
             }
             if (state.rewards.isEmpty()) item(key = "reward-empty") {
                 Column(Modifier.fillMaxWidth().padding(vertical = EvoloSpacing.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
@@ -125,10 +123,13 @@ fun RewardScreen(viewModel: RewardViewModel = hiltViewModel()) {
                     )
                 }
             }
-            item(key = "history-title") { EvoloSectionTitle(stringResource(R.string.redemption_history)) }
-            if (state.history.isEmpty()) {
-                item(key = "history-empty") { Text(stringResource(R.string.reward_empty_history), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary) }
-            } else items(state.history, key = { "redemption-${it.redemption.id}" }) { entry ->
+            item(key = "history-title") {
+                Column(Modifier.padding(top = EvoloSpacing.xl), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+                    EvoloSectionTitle(stringResource(R.string.redemption_history))
+                    if (state.history.isEmpty()) Text(stringResource(R.string.reward_empty_history), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
+                }
+            }
+            items(state.history, key = { "redemption-${it.redemption.id}" }) { entry ->
                 Column {
                     Box(Modifier.fillMaxWidth().height(1.dp).background(EvoloTheme.colors.line))
                     Column(Modifier.fillMaxWidth().padding(vertical = EvoloSpacing.md), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
@@ -201,25 +202,24 @@ private fun RewardCard(
                     }
                 }
             }
-            Text(stringResource(R.string.points_value, reward.cost), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(EvoloTheme.colors.ink.copy(alpha = 0.08f))) {
                 val progress by animateFloatAsState(
                     (balance.toFloat() / reward.cost).coerceIn(0f, 1f),
                     animationSpec = if (LocalMotionEnabled.current) Motion.standardSpec<Float>() else androidx.compose.animation.core.snap(),
                     label = "rewardProgress",
                 )
-                Box(Modifier.fillMaxWidth(progress).fillMaxSize().clip(CircleShape).background(EvoloTheme.colors.ink))
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxSize().clip(CircleShape).background(EvoloTheme.colors.ink))
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (affordable) stringResource(R.string.redeemable_progress, minOf(balance, reward.cost), reward.cost)
-                    else stringResource(R.string.not_enough_points, reward.cost - balance),
+                    if (affordable) stringResource(R.string.redeemable_progress, balance, reward.cost)
+                    else stringResource(R.string.reward_progress_remaining, balance, reward.cost, reward.cost - balance),
                     modifier = Modifier.weight(1f),
                     style = EvoloTheme.typography.caption,
                     color = EvoloTheme.colors.inkSecondary,
                 )
-                if (affordable) EvoloPrimaryButton(stringResource(R.string.redeem), onRedeem)
-                else EvoloSecondaryButton(stringResource(R.string.redeem), onRedeem, enabled = false)
+                if (affordable) EvoloPrimaryButton(stringResource(R.string.redeem), onRedeem, minHeight = 40.dp)
+                else EvoloSecondaryButton(stringResource(R.string.redeem), onRedeem, enabled = false, minHeight = 40.dp)
             }
         }
     }

@@ -18,6 +18,17 @@ import org.junit.Test
 
 class StatsTimelineTest {
     @Test
+    fun `today occupies its own weekday row in the last heatmap column`() {
+        val monday = LocalDate.parse("2026-12-07")
+        repeat(7) { weekday ->
+            val today = monday.plusDays(weekday.toLong()).toEpochDay()
+            val days = StatsTimeline.heatmapDays(today, today, emptyMap())
+            assertEquals(today, days[77 + weekday]?.epochDay)
+            assertEquals(1, days.count { it?.epochDay == today })
+        }
+    }
+
+    @Test
     fun `fixed daily windows include today and have seven and thirty slots`() {
         val today = day("2026-12-05")
 

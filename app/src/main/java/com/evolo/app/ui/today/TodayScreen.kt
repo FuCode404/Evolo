@@ -78,6 +78,7 @@ import com.evolo.app.ui.components.EvoloDropdownMenu
 import com.evolo.app.ui.components.EvoloDropdownMenuItem
 import com.evolo.app.ui.components.EvoloTextButton
 import com.evolo.app.ui.components.EvoloTextField
+import com.evolo.app.ui.components.EvoloPageHeader
 import androidx.compose.ui.text.style.TextDecoration
 
 @Composable
@@ -112,44 +113,30 @@ fun TodayScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize().imePadding(),
             contentPadding = screenContentPadding(),
-            verticalArrangement = Arrangement.spacedBy(EvoloSpacing.section),
+            verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md),
         ) {
             item(key = "today-overview") {
                 Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Text(
-                    state.date.format(DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.SIMPLIFIED_CHINESE)),
-                    style = EvoloTheme.typography.caption,
-                    color = EvoloTheme.colors.inkSecondary,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.md)) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(stringResource(R.string.points_label), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
-                        RollingNumber(state.points)
-                    }
-                    Text(
-                        stringResource(R.string.streak_value, state.streak),
-                        modifier = Modifier.clip(CircleShape).background(EvoloTheme.colors.surfaceHigh).padding(horizontal = EvoloSpacing.sm, vertical = EvoloSpacing.xs),
-                        style = EvoloTheme.typography.caption,
-                        color = EvoloTheme.colors.inkSecondary,
+                    EvoloPageHeader(
+                        title = state.date.format(DateTimeFormatter.ofPattern("M月d日", Locale.SIMPLIFIED_CHINESE)),
+                        titleSuffix = state.date.format(DateTimeFormatter.ofPattern("EEEE", Locale.SIMPLIFIED_CHINESE)),
+                        subtitle = stringResource(R.string.streak_value, state.streak),
+                        balance = state.points,
+                        modifier = Modifier.padding(bottom = EvoloSpacing.xl),
                     )
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
-                Text(stringResource(R.string.today_progress, completedTasks, taskCount), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
-                val animatedProgress by animateFloatAsState(
-                    progress,
-                    animationSpec = if (LocalMotionEnabled.current) Motion.standardSpec() else snap(),
-                    label = "todayProgress",
-                )
-                Box(Modifier.weight(1f).height(EvoloSpacing.xs).clip(CircleShape).background(EvoloTheme.colors.ink.copy(alpha = 0.08f))) {
-                    Box(Modifier.fillMaxWidth(animatedProgress).fillMaxSize().clip(CircleShape).background(EvoloTheme.colors.ink))
-                }
-            }
+                    if (state.tasks.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+                            Text(stringResource(R.string.today_progress, completedTasks, taskCount), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+                            val animatedProgress by animateFloatAsState(
+                                progress,
+                                animationSpec = if (LocalMotionEnabled.current) Motion.standardSpec() else snap(),
+                                label = "todayProgress",
+                            )
+                            Box(Modifier.weight(1f).height(EvoloSpacing.xs).clip(CircleShape).background(EvoloTheme.colors.ink.copy(alpha = 0.08f))) {
+                                Box(Modifier.fillMaxWidth(animatedProgress).fillMaxSize().clip(CircleShape).background(EvoloTheme.colors.ink))
+                            }
+                        }
+                    }
                 }
             }
             if (state.lowValley != null || state.reviewWeekStartEpochDay != null || state.showWeeklyBackupReminder) {
@@ -197,7 +184,12 @@ fun TodayScreen(
             }
             if (state.tasks.isNotEmpty() && state.tasks.all { it.status != null }) {
                 item(key = "all-done") {
-                    Text(stringResource(R.string.today_done), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
+                    Column(verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
+                        Text(stringResource(R.string.today_done), style = EvoloTheme.typography.body, color = EvoloTheme.colors.inkSecondary)
+                        state.dailyBonusPointsAwarded?.takeIf { it > 0 }?.let {
+                            Text(stringResource(R.string.today_daily_bonus, it), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
+                        }
+                    }
                 }
             }
         }
@@ -248,26 +240,25 @@ private fun TodayTaskCard(
     )
     val toggle = rememberHapticAction(onToggle)
 
-    EvoloCard {
+    EvoloCard(onClick = toggle, onClickRole = Role.Checkbox) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                .padding(horizontal = EvoloSpacing.lg, vertical = EvoloSpacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(28.dp)
                     .semantics {
                         contentDescription = accessibleToggleDescription
                         toggleableState = if (done) ToggleableState.On else ToggleableState.Off
-                    }
-                    .pressScale(role = Role.Checkbox, onClick = toggle),
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 CompletionMark(done)
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(EvoloSpacing.md))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.task.title,
@@ -275,17 +266,14 @@ private fun TodayTaskCard(
                     color = if (completed) EvoloTheme.colors.inkSecondary else EvoloTheme.colors.ink,
                     textDecoration = if (done) TextDecoration.LineThrough else null,
                 )
-                item.task.reminderTime?.let { reminder ->
-                    Spacer(Modifier.height(EvoloSpacing.xs))
-                    Text(stringResource(R.string.task_reminder_at, reminder), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
-                }
                 val details = listOfNotNull(
+                    item.task.reminderTime?.let { stringResource(R.string.task_reminder_at, it) },
                     item.task.targetMinutes?.let { stringResource(R.string.task_minutes_value, it) },
                     stringResource(R.string.points_earned_short, item.task.points),
                     if (item.status == CheckInStatus.LEAVE) stringResource(R.string.leave) else null,
                 ).joinToString(" · ")
                 if (details.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(EvoloSpacing.xs))
                     Text(details, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
                 }
             }

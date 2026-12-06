@@ -9,6 +9,12 @@ import org.junit.Test
 
 class InterviewDraftTest {
     @Test
+    fun `assistant punctuation after Chinese characters renders fullwidth`() {
+        assertEquals("确定？再看看！时间：九点；提醒，开始。", normalizeChinesePunctuation("确定?再看看!时间:九点;提醒,开始。"))
+        assertEquals("English? remains unchanged", normalizeChinesePunctuation("English? remains unchanged"))
+    }
+
+    @Test
     fun `older draft without question progress fields remains readable`() {
         val oldDraft = """{"messages":[],"state":{"questionsAsked":3},"nextMessageId":4,"questionsAsked":3}"""
 

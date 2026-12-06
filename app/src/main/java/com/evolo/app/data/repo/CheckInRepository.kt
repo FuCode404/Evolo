@@ -135,7 +135,7 @@ class CheckInRepository @Inject constructor(
                 }
             }
             checkInDao.delete(checkIn)
-            revokeDailyBonusIfIncomplete(epochDay, settings)
+            reconcileDailyBonus(epochDay, settings)
         }
     }
 
@@ -168,26 +168,7 @@ class CheckInRepository @Inject constructor(
     }
 
     private suspend fun awardCompletionBonuses(epochDay: Long, settings: UserSettings) {
-        val dueTasks = scheduledTasksOn(epochDay, settings)
-        val checkIns = checkInDao.getForDay(epochDay)
-        val checkedTaskIds = checkIns
-            .filter { it.status == CheckInStatus.DONE || it.status == CheckInStatus.LEAVE }
-            .mapTo(mutableSetOf(), CheckInEntity::taskId)
-        val bonus = PointsRules.dailyBonus(
-            scheduledTaskCount = dueTasks.size,
-            completedOrLeaveTaskCount = dueTasks.count { it.id in checkedTaskIds },
-            bonusPoints = settings.dailyBonusPoints,
-        )
-        if (bonus > 0 && pointsLedgerDao.getForReasonAndDay(LedgerReason.DAY_BONUS, epochDay) == null) {
-            pointsLedgerDao.insert(
-                PointsLedgerEntity(
-                    delta = bonus,
-                    reason = LedgerReason.DAY_BONUS,
-                    epochDay = epochDay,
-                    createdAt = System.currentTimeMillis(),
-                ),
-            )
-        }
+        reconcileDailyBonus(epochDay, settings)
 
         val streakBonus = PointsRules.streakMilestonePoints(currentStreak(epochDay, settings))
         if (streakBonus > 0 && pointsLedgerDao.getForReasonAndDay(LedgerReason.STREAK_BONUS, epochDay) == null) {
@@ -202,25 +183,20 @@ class CheckInRepository @Inject constructor(
         }
     }
 
-    private suspend fun revokeDailyBonusIfIncomplete(epochDay: Long, settings: UserSettings) {
-        val bonus = pointsLedgerDao.getForReasonAndDay(LedgerReason.DAY_BONUS, epochDay) ?: return
+    private suspend fun reconcileDailyBonus(epochDay: Long, settings: UserSettings) {
         val dueTasks = scheduledTasksOn(epochDay, settings)
         val checkIns = checkInDao.getForDay(epochDay)
         val completedIds = checkIns
             .filter { it.status == CheckInStatus.DONE || it.status == CheckInStatus.LEAVE }
             .mapTo(mutableSetOf(), CheckInEntity::taskId)
-        val stillComplete = dueTasks.isNotEmpty() && dueTasks.all { it.id in completedIds }
-        if (!stillComplete && pointsLedgerDao.getForReasonAndReference(LedgerReason.REVOKE, bonus.id) == null) {
-            pointsLedgerDao.insert(
-                PointsLedgerEntity(
-                    delta = -bonus.delta,
-                    reason = LedgerReason.REVOKE,
-                    refId = bonus.id,
-                    epochDay = epochDay,
-                    createdAt = System.currentTimeMillis(),
-                ),
-            )
-        }
+        DailyBonusLedger.adjustment(
+            ledger = pointsLedgerDao.getForDay(epochDay),
+            epochDay = epochDay,
+            scheduledTasks = dueTasks.size,
+            completedTasks = dueTasks.count { it.id in completedIds },
+            configuredPoints = settings.dailyBonusPoints,
+            now = System.currentTimeMillis(),
+        )?.let { pointsLedgerDao.insert(it) }
     }
 
     private suspend fun scheduledTasksOn(epochDay: Long, settings: UserSettings): List<TaskEntity> =

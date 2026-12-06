@@ -39,6 +39,7 @@ data class StatsUiState(
     val snapshot: StatsSnapshot? = null,
     val range: StatsRange = StatsRange.WEEK,
     val selectedEpochDay: Long? = null,
+    val heatmapSelectedEpochDay: Long? = null,
     val selectionUnit: StatsSelectionUnit = StatsSelectionUnit.DAY,
     val isLoading: Boolean = true,
     val hasError: Boolean = false,
@@ -125,6 +126,9 @@ class StatsViewModel @Inject constructor(
                     val candidate = current.copy(
                         snapshot = snapshot,
                         selectedEpochDay = selected,
+                        heatmapSelectedEpochDay = current.heatmapSelectedEpochDay?.let {
+                            if (it == previousToday) snapshot.todayEpochDay else it.coerceAtMost(snapshot.todayEpochDay)
+                        } ?: snapshot.todayEpochDay,
                         isLoading = false,
                         hasError = false,
                     )
@@ -145,6 +149,7 @@ class StatsViewModel @Inject constructor(
     fun selectDay(epochDay: Long) {
         _state.value = _state.value.copy(
             selectedEpochDay = epochDay,
+            heatmapSelectedEpochDay = epochDay,
             selectionUnit = StatsSelectionUnit.DAY,
         )
     }
@@ -152,6 +157,7 @@ class StatsViewModel @Inject constructor(
     fun selectChartPoint(point: StatsChartPoint) {
         _state.value = _state.value.copy(
             selectedEpochDay = point.periodStartEpochDay,
+            heatmapSelectedEpochDay = point.periodStartEpochDay,
             selectionUnit = if (_state.value.range == StatsRange.YEAR) {
                 StatsSelectionUnit.MONTH
             } else StatsSelectionUnit.DAY,

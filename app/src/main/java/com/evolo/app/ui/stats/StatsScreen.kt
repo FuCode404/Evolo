@@ -54,6 +54,10 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -88,6 +92,7 @@ import com.evolo.app.domain.review.DayStats
 import com.evolo.app.ui.theme.CompletionMark
 import com.evolo.app.ui.theme.EvoloTheme
 import com.evolo.app.ui.theme.EvoloSpacing
+import com.evolo.app.ui.components.EvoloPageHeader
 import com.evolo.app.ui.theme.LocalMotionEnabled
 import com.evolo.app.ui.theme.Motion
 import com.evolo.app.ui.theme.screenContentPadding
@@ -188,7 +193,7 @@ fun StatsScreen(
                     Heatmap(
                         days = snapshot.heatmapDays,
                         todayEpochDay = snapshot.todayEpochDay,
-                        selectedEpochDay = state.selectedEpochDay,
+                        selectedEpochDay = state.heatmapSelectedEpochDay,
                         motionEnabled = motionEnabled,
                         onSelect = viewModel::selectDay,
                     )
@@ -208,53 +213,55 @@ fun StatsScreen(
 
 @Composable
 private fun StatsTopBar(hasUnviewedReview: Boolean, onOpenReview: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(R.string.stats_title), style = EvoloTheme.typography.title, color = EvoloTheme.colors.ink)
-        Spacer(Modifier.weight(1f))
-        val interaction = rememberPressScaleInteractionSource()
-        Row(
-            modifier = Modifier
-                .height(48.dp)
-                .pressScale(interaction)
-                .clickable(interactionSource = interaction, indication = null, onClick = onOpenReview)
-                .padding(horizontal = EvoloSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm),
-        ) {
-            Text(stringResource(R.string.stats_review_last_week), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
-            if (hasUnviewedReview) {
-                Box(Modifier.size(6.dp).background(EvoloTheme.colors.ink, CircleShape))
+    EvoloPageHeader(stringResource(R.string.stats_title)) {
+            val interaction = rememberPressScaleInteractionSource()
+            Row(
+                modifier = Modifier
+                    .height(48.dp)
+                    .pressScale(interaction)
+                    .clickable(interactionSource = interaction, indication = null, onClick = onOpenReview)
+                    .padding(horizontal = EvoloSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm),
+            ) {
+                Text(stringResource(R.string.stats_review_last_week), style = EvoloTheme.typography.body, color = EvoloTheme.colors.ink)
+                if (hasUnviewedReview) Box(Modifier.size(6.dp).background(EvoloTheme.colors.ink, CircleShape))
             }
-        }
     }
 }
 
 @Composable
 private fun StatsOverview(completionRate: Float?, streak: Int, points: Int) {
+    val values = listOf(completionRate?.let { "${(it * 100).toInt()}%" } ?: "—", stringResource(R.string.streak_days_count, streak), "$points")
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val display = EvoloTheme.typography.display.copy(fontFeatureSettings = "tnum")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val availableWidth = with(density) { ((maxWidth - EvoloSpacing.md * 2) / 3).toPx() }
+    val measuredWidth = values.maxOf { value -> value.sumOf { char -> measurer.measure(AnnotatedString(char.toString()), display, softWrap = false).size.width } }.coerceAtLeast(1)
+    val style = display.copy(fontSize = display.fontSize * (availableWidth / measuredWidth).coerceIn(0.1f, 1f))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.md)) {
         OverviewValue(
             modifier = Modifier.weight(1f),
             label = stringResource(R.string.stats_this_week),
-            value = completionRate?.let { "${(it * 100).toInt()}%" } ?: "—",
+            value = values[0], style = style,
         )
-        OverviewValue(Modifier.weight(1f), stringResource(R.string.streak_label), "$streak")
-        OverviewValue(Modifier.weight(1f), stringResource(R.string.stats_total_points), "$points")
+        OverviewValue(Modifier.weight(1f), stringResource(R.string.streak_label), values[1], style)
+        OverviewValue(Modifier.weight(1f), stringResource(R.string.stats_total_points), values[2], style)
+    }
     }
 }
 
 @Composable
-private fun OverviewValue(modifier: Modifier, label: String, value: String) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
-        Text(label, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary, maxLines = 1)
-        RollingDigits(value)
+private fun OverviewValue(modifier: Modifier, label: String, value: String, style: TextStyle) {
+    Column(modifier.clipToBounds(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+        Text(label, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { RollingDigits(value, style) }
     }
 }
 
 @Composable
-private fun RollingDigits(value: String) {
+private fun RollingDigits(value: String, style: TextStyle) {
     val enabled = LocalMotionEnabled.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         value.forEachIndexed { index, char ->
@@ -271,7 +278,7 @@ private fun RollingDigits(value: String) {
                 ) { digit ->
                     Text(
                         digit.toString(),
-                        style = EvoloTheme.typography.display.copy(fontFeatureSettings = "tnum"),
+                        style = style,
                         color = EvoloTheme.colors.ink,
                         maxLines = 1,
                     )
@@ -681,6 +688,7 @@ private fun Heatmap(
             textSize = with(density) { EvoloTheme.typography.caption.fontSize.toPx() }
             textAlign = Paint.Align.LEFT
         }
+        val monthPaint = Paint(labelPaint).apply { textAlign = Paint.Align.CENTER }
         val weekdayLabels = listOf("一", "", "三", "", "五", "", "")
         weekdayLabels.forEachIndexed { row, label ->
             if (label.isNotEmpty()) {
@@ -689,8 +697,10 @@ private fun Heatmap(
         }
         monthSpans.forEach { (column, monthDate) ->
             val label = if (monthDate.monthValue == 1) "${monthDate.year}" else "${monthDate.monthValue}月"
-            val x = leftLabel + colPitch * (column + 0.5f)
-            drawContext.canvas.nativeCanvas.drawText(label, x, 12.dp.toPx(), labelPaint)
+            val rawX = leftLabel + colPitch * (column + 0.5f)
+            val halfText = monthPaint.measureText(label) / 2f
+            val x = rawX.coerceIn(leftLabel + halfText, size.width - halfText)
+            drawContext.canvas.nativeCanvas.drawText(label, x, 12.dp.toPx(), monthPaint)
         }
         days.forEachIndexed { index, day ->
             val column = index / 7
@@ -714,7 +724,7 @@ private fun Heatmap(
                 size = Size(sizePx, sizePx),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()),
             )
-            if (day?.epochDay == selectedEpochDay) {
+            if (day?.epochDay == selectedDay) {
                 drawRoundRect(
                     color = ink,
                     topLeft = topLeft,

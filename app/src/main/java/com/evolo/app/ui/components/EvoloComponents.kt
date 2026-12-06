@@ -34,6 +34,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.DisposableEffect
@@ -48,10 +50,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.evolo.app.ui.theme.EvoloCorner
 import com.evolo.app.ui.theme.EvoloSpacing
 import com.evolo.app.ui.theme.EvoloTheme
@@ -70,8 +74,9 @@ fun EvoloPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
+    minHeight: Dp = 48.dp,
 ) {
-    EvoloButtonSurface(text, onClick, modifier, enabled, filled = true, leading = leading)
+    EvoloButtonSurface(text, onClick, modifier, enabled, filled = true, leading = leading, minHeight = minHeight)
 }
 
 @Composable
@@ -81,8 +86,9 @@ fun EvoloSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
+    minHeight: Dp = 48.dp,
 ) {
-    EvoloButtonSurface(text, onClick, modifier, enabled, filled = false, leading = leading)
+    EvoloButtonSurface(text, onClick, modifier, enabled, filled = false, leading = leading, minHeight = minHeight)
 }
 
 @Composable
@@ -93,16 +99,17 @@ private fun EvoloButtonSurface(
     enabled: Boolean,
     filled: Boolean,
     leading: (@Composable () -> Unit)?,
+    minHeight: Dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val shape = EvoloCorner.Control
     val background = if (filled) EvoloTheme.colors.ink else EvoloTheme.colors.surface
-    val foreground = if (filled) EvoloTheme.colors.background else EvoloTheme.colors.ink
+    val foreground = if (filled && enabled) EvoloTheme.colors.background else EvoloTheme.colors.ink
     Row(
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = minHeight)
             .clip(shape)
-            .then(if (filled) Modifier.background(background.copy(alpha = if (enabled) 1f else 0.45f)) else Modifier.border(1.dp, EvoloTheme.colors.line.copy(alpha = if (enabled) 1f else 0.45f), shape))
+            .then(if (filled) Modifier.background(background.copy(alpha = if (enabled) 1f else 0.12f)) else Modifier.border(1.dp, EvoloTheme.colors.ink.copy(alpha = if (enabled) 0.6f else 0.24f), shape))
             .pressScale(interaction)
             .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = EvoloSpacing.lg, vertical = EvoloSpacing.sm),
@@ -110,10 +117,10 @@ private fun EvoloButtonSurface(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
-            leading()
+            CompositionLocalProvider(LocalContentColor provides foreground) { leading() }
             Spacer(Modifier.width(EvoloSpacing.xs))
         }
-        Text(text, style = EvoloTheme.typography.labelLarge, color = foreground.copy(alpha = if (enabled) 1f else 0.45f))
+        Text(text, style = EvoloTheme.typography.labelLarge, color = foreground.copy(alpha = if (enabled) 1f else 0.45f), maxLines = 1)
     }
 }
 
@@ -241,17 +248,18 @@ fun EvoloTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     isError: Boolean = false,
 ) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
+    Text(label, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
         enabled = enabled,
         singleLine = singleLine,
         minLines = minLines,
         maxLines = maxLines,
         isError = isError,
         visualTransformation = visualTransformation,
-        label = { Text(label, style = EvoloTheme.typography.caption) },
         placeholder = placeholder?.let { { Text(it, style = EvoloTheme.typography.body) } },
         suffix = suffix?.let { { Text(it, style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary) } },
         supportingText = supportingText?.let { { Text(it, style = EvoloTheme.typography.caption) } },
@@ -267,6 +275,7 @@ fun EvoloTextField(
             cursorColor = EvoloTheme.colors.ink,
         ),
     )
+    }
 }
 
 @Composable
@@ -319,6 +328,7 @@ fun EvoloCard(
     containerColor: androidx.compose.ui.graphics.Color = EvoloTheme.colors.surface,
     borderColor: androidx.compose.ui.graphics.Color? = EvoloTheme.colors.line,
     onClick: (() -> Unit)? = null,
+    onClickRole: Role? = null,
     fillWidth: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -330,7 +340,7 @@ fun EvoloCard(
             .then(if (borderColor != null) Modifier.border(1.dp, borderColor, EvoloCorner.Card) else Modifier)
             .then(
                 if (onClick != null) Modifier.pressScale(interaction)
-                    .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                    .clickable(interactionSource = interaction, indication = null, role = onClickRole, onClick = onClick)
                 else Modifier,
             ),
     ) { content() }

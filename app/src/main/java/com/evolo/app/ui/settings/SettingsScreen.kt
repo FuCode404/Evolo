@@ -61,6 +61,7 @@ import com.evolo.app.ui.components.EvoloSegmented
 import com.evolo.app.ui.components.EvoloSwitch
 import com.evolo.app.ui.components.EvoloTextButton
 import com.evolo.app.ui.components.EvoloTextField
+import com.evolo.app.ui.components.EvoloPageHeader
 import com.evolo.app.ui.theme.EvoloSpacing
 import com.evolo.app.ui.theme.EvoloTheme
 import com.evolo.app.ui.theme.Motion
@@ -165,7 +166,7 @@ fun SettingsScreen(
             contentPadding = screenContentPadding(),
             verticalArrangement = Arrangement.spacedBy(EvoloSpacing.section),
         ) {
-            item { Text(stringResource(R.string.tab_settings), style = EvoloTheme.typography.title, color = EvoloTheme.colors.ink) }
+            item { EvoloPageHeader(stringResource(R.string.tab_settings)) }
             item {
                 SettingsGroup(stringResource(R.string.backup_title)) {
                     SettingsRow(stringResource(R.string.backup_weekly_reminder)) {

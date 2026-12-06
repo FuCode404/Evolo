@@ -70,6 +70,8 @@ import com.evolo.app.ui.theme.pressScale
 import com.evolo.app.ui.theme.rememberPressScaleInteractionSource
 import com.evolo.app.ui.theme.screenContentPadding
 import com.evolo.app.ui.components.EvoloCard
+import com.evolo.app.ui.components.EvoloPageHeader
+import com.evolo.app.ui.components.EvoloAddButton
 import com.evolo.app.ui.components.EvoloDropdownMenu
 import com.evolo.app.ui.components.EvoloDropdownMenuItem
 import com.evolo.app.ui.components.EvoloPrimaryButton
@@ -130,35 +132,17 @@ fun PlanScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = screenContentPadding(),
-            verticalArrangement = Arrangement.spacedBy(EvoloSpacing.section),
+            verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md),
         ) {
             item(key = "plan-header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(stringResource(R.string.tab_plan), style = EvoloTheme.typography.title)
+                EvoloPageHeader(stringResource(R.string.tab_plan), modifier = Modifier.padding(bottom = EvoloSpacing.xl)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
                         EvoloSecondaryButton(stringResource(R.string.ai_plan), onStartInterview)
-                        if (state.tasks.size > 1) {
-                            EvoloTextButton(
-                                stringResource(if (sortingMode) R.string.sort_done else R.string.sort_tasks),
-                                { sortingMode = !sortingMode },
-                            )
-                        }
-                        val addInteraction = rememberPressScaleInteractionSource()
-                        Box(
-                            Modifier.size(48.dp).background(EvoloTheme.colors.ink, CircleShape)
-                                .pressScale(addInteraction)
-                                .clickable(interactionSource = addInteraction, indication = null) {
-                                    editingTask = null
-                                    showTaskDialog = true
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.task_add), tint = EvoloTheme.colors.background)
-                        }
+                        if (state.tasks.size > 1) EvoloTextButton(
+                            stringResource(if (sortingMode) R.string.sort_done else R.string.sort_tasks),
+                            { sortingMode = !sortingMode },
+                        )
+                        EvoloAddButton(stringResource(R.string.task_add)) { editingTask = null; showTaskDialog = true }
                     }
                 }
             }
@@ -285,12 +269,16 @@ private fun TaskEditorSheet(
     var note by rememberSaveable(task?.id) { mutableStateOf(task?.note.orEmpty()) }
     var schedule by rememberSaveable(task?.id) { mutableStateOf(task?.scheduleType ?: ScheduleType.DAILY) }
     var weekdays by rememberSaveable(task?.id) {
-        mutableStateOf((0..6).filterTo(mutableSetOf()) { task == null || task.weekdayMask and (1 shl it) != 0 })
+        mutableStateOf((0..6).filterTo(mutableSetOf()) {
+            task?.scheduleType == ScheduleType.WEEKDAYS && task.weekdayMask and (1 shl it) != 0
+        })
     }
     var minutes by rememberSaveable(task?.id) { mutableStateOf(task?.targetMinutes?.toString().orEmpty()) }
     var points by rememberSaveable(task?.id) { mutableStateOf(task?.points?.toString() ?: "10") }
     var reminder by rememberSaveable(task?.id) { mutableStateOf(task?.reminderTime.orEmpty()) }
+    var hasEdited by rememberSaveable(task?.id) { mutableStateOf(false) }
     val errors = validateTaskEditor(title, schedule, weekdays, minutes, points, reminder)
+    val visibleErrors = hasEdited
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -303,13 +291,13 @@ private fun TaskEditorSheet(
             verticalArrangement = Arrangement.spacedBy(EvoloSpacing.md),
         ) {
             Text(stringResource(if (task == null) R.string.task_add else R.string.task_edit), style = EvoloTheme.typography.title)
-            EvoloTextField(title, { title = it }, stringResource(R.string.task_title), enabled = !saving,
-                supportingText = errors.title?.let { stringResource(it) }, isError = errors.title != null)
-            EvoloTextField(note, { note = it }, stringResource(R.string.task_note), enabled = !saving, singleLine = false, minLines = 2)
+            EvoloTextField(title, { title = it; hasEdited = true }, stringResource(R.string.task_title), enabled = !saving,
+                supportingText = errors.title?.takeIf { visibleErrors }?.let { stringResource(it) }, isError = visibleErrors && errors.title != null)
+            EvoloTextField(note, { note = it; hasEdited = true }, stringResource(R.string.task_note), enabled = !saving, singleLine = false, minLines = 2)
             EvoloSegmented(
                 options = listOf(stringResource(R.string.schedule_daily), stringResource(R.string.schedule_weekly)),
                 selectedIndex = if (schedule == ScheduleType.DAILY) 0 else 1,
-                onSelected = { if (!saving) schedule = if (it == 0) ScheduleType.DAILY else ScheduleType.WEEKDAYS },
+                onSelected = { if (!saving) { schedule = if (it == 0) ScheduleType.DAILY else ScheduleType.WEEKDAYS; hasEdited = true } },
             )
             if (schedule == ScheduleType.WEEKDAYS) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.xs), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
@@ -322,6 +310,7 @@ private fun TaskEditorSheet(
                                 .pressScale(interaction)
                                 .clickable(enabled = !saving, interactionSource = interaction, indication = null) {
                                     weekdays = weekdays.toMutableSet().apply { if (!add(day)) remove(day) }
+                                    hasEdited = true
                                 }
                                 .padding(horizontal = EvoloSpacing.md),
                             contentAlignment = Alignment.Center,
@@ -330,18 +319,18 @@ private fun TaskEditorSheet(
                         }
                     }
                 }
-                errors.weekdays?.let { Text(stringResource(it), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary) }
+                errors.weekdays?.takeIf { visibleErrors }?.let { Text(stringResource(it), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.md)) {
-                EvoloTextField(minutes, { minutes = it.filter(Char::isDigit).take(3) }, stringResource(R.string.task_minutes),
+                EvoloTextField(minutes, { minutes = it.filter(Char::isDigit).take(3); hasEdited = true }, stringResource(R.string.task_minutes),
                     modifier = Modifier.weight(1f), enabled = !saving, suffix = stringResource(R.string.minutes_suffix),
-                    supportingText = errors.minutes?.let { stringResource(it) }, isError = errors.minutes != null)
-                EvoloTextField(points, { points = it.filter(Char::isDigit).take(2) }, stringResource(R.string.task_points),
+                    supportingText = errors.minutes?.takeIf { visibleErrors }?.let { stringResource(it) }, isError = visibleErrors && errors.minutes != null)
+                EvoloTextField(points, { points = it.filter(Char::isDigit).take(2); hasEdited = true }, stringResource(R.string.task_points),
                     modifier = Modifier.weight(1f), enabled = !saving, suffix = stringResource(R.string.points_unit),
-                    supportingText = errors.points?.let { stringResource(it) }, isError = errors.points != null)
+                    supportingText = errors.points?.takeIf { visibleErrors }?.let { stringResource(it) }, isError = visibleErrors && errors.points != null)
             }
-            EvoloTimeField(reminder, { reminder = it }, stringResource(R.string.task_reminder), enabled = !saving,
-                error = errors.reminder?.let { stringResource(it) })
+            EvoloTimeField(reminder, { reminder = it; hasEdited = true }, stringResource(R.string.task_reminder), enabled = !saving,
+                error = errors.reminder?.takeIf { visibleErrors }?.let { stringResource(it) })
                     Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
                         EvoloPrimaryButton(
                             stringResource(R.string.save),

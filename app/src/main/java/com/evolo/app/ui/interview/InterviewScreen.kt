@@ -90,7 +90,7 @@ fun InterviewScreen(
             IconButton(onClick = onBack, modifier = Modifier.pressScale(interactionSource), interactionSource = interactionSource) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back))
             }
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
                 Text(stringResource(if (state.preview == null) R.string.ai_interview_title else R.string.ai_plan_preview), style = EvoloTheme.typography.title)
                 if (state.preview == null && state.questionNumber > 0) {
                     Text(stringResource(R.string.interview_question_progress, state.questionNumber, state.maxQuestions), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
@@ -157,33 +157,7 @@ private fun ColumnScope.ChatContent(
             )
         }
     }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        EvoloTextField(
-            value = state.input,
-            onValueChange = viewModel::updateInput,
-            modifier = Modifier.weight(1f),
-            label = stringResource(R.string.ai_answer_placeholder),
-            singleLine = false,
-            minLines = 1,
-            maxLines = 3,
-            enabled = !state.isLoading,
-        )
-        val canSend = !state.isLoading && state.input.isNotBlank()
-        val sendInteraction = rememberPressScaleInteractionSource()
-        Box(
-            Modifier.size(48.dp)
-                .then(if (canSend) Modifier.background(EvoloTheme.colors.ink, CircleShape) else Modifier.border(1.dp, EvoloTheme.colors.line, CircleShape))
-                .pressScale(sendInteraction)
-                .clickable(enabled = canSend, interactionSource = sendInteraction, indication = null, onClick = viewModel::sendAnswer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = stringResource(R.string.ai_send), tint = if (canSend) EvoloTheme.colors.background else EvoloTheme.colors.inkSecondary)
-        }
-    }
+    InterviewComposer(state.input, viewModel::updateInput, state.isLoading, viewModel::sendAnswer)
 }
 
 @Composable
@@ -202,7 +176,7 @@ private fun ChatBubble(message: InterviewMessage, onOption: (String) -> Unit) {
                 fillWidth = false,
             ) {
                 Text(
-                    message.text,
+                    if (message.isUser) message.text else normalizeChinesePunctuation(message.text),
                     modifier = Modifier.padding(EvoloSpacing.lg),
                     color = if (message.isUser) EvoloTheme.colors.background else EvoloTheme.colors.ink,
                     style = EvoloTheme.typography.body,
@@ -219,7 +193,7 @@ private fun ChatBubble(message: InterviewMessage, onOption: (String) -> Unit) {
                                 .clickable(interactionSource = interactionSource, indication = null, onClick = { onOption(option) })
                                 .padding(horizontal = EvoloSpacing.md, vertical = EvoloSpacing.sm),
                             contentAlignment = Alignment.Center,
-                        ) { Text(option, style = EvoloTheme.typography.labelMedium, color = EvoloTheme.colors.ink) }
+                        ) { Text(normalizeChinesePunctuation(option), style = EvoloTheme.typography.labelMedium, color = EvoloTheme.colors.ink) }
                     }
                 }
             }

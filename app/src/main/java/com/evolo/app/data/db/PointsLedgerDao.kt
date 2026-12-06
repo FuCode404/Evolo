@@ -22,6 +22,9 @@ interface PointsLedgerDao {
     @Query("SELECT * FROM points_ledger WHERE epochDay = :epochDay ORDER BY createdAt, id")
     suspend fun getForDay(epochDay: Long): List<PointsLedgerEntity>
 
+    @Query("SELECT * FROM points_ledger WHERE epochDay = :epochDay ORDER BY createdAt, id")
+    fun observeForDay(epochDay: Long): Flow<List<PointsLedgerEntity>>
+
     @Query("SELECT * FROM points_ledger ORDER BY createdAt, id")
     suspend fun getAll(): List<PointsLedgerEntity>
 
