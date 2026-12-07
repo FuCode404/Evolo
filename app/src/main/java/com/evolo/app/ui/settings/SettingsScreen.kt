@@ -40,6 +40,7 @@ import com.evolo.app.R
 import com.evolo.app.ui.components.EvoloActionRow
 import com.evolo.app.ui.components.EvoloCard
 import com.evolo.app.ui.components.EvoloPrimaryButton
+import com.evolo.app.ui.components.EvoloButtonPair
 import com.evolo.app.ui.components.EvoloSecondaryButton
 import com.evolo.app.ui.components.EvoloSectionTitle
 import com.evolo.app.ui.components.EvoloSegmented
@@ -161,9 +162,9 @@ fun SettingsScreen(
                         style = EvoloTheme.typography.caption,
                         color = EvoloTheme.colors.inkSecondary,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
-                        EvoloSecondaryButton(stringResource(R.string.backup_export), { exportBackup.launch("evolo-backup.json") })
-                        EvoloSecondaryButton(stringResource(R.string.backup_import), { importBackup.launch(arrayOf("application/json", "text/json")) })
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+                        EvoloSecondaryButton(stringResource(R.string.backup_export), { exportBackup.launch("evolo-backup.json") }, Modifier.weight(1f))
+                        EvoloSecondaryButton(stringResource(R.string.backup_import), { importBackup.launch(arrayOf("application/json", "text/json")) }, Modifier.weight(1f))
                     }
                 }
             }
@@ -190,10 +191,13 @@ fun SettingsScreen(
                         aiApiKey, { aiApiKey = it }, stringResource(R.string.ai_api_key),
                         visualTransformation = PasswordVisualTransformation(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
-                        EvoloPrimaryButton(stringResource(R.string.save), { viewModel.saveAiConfig(aiBaseUrl, aiModel, aiApiKey) }, enabled = aiDirty)
-                        EvoloSecondaryButton(stringResource(R.string.ai_test_connection), { viewModel.testAiConnection(aiBaseUrl, aiModel, aiApiKey) })
-                    }
+                    EvoloButtonPair(
+                        primaryText = stringResource(R.string.save),
+                        onPrimary = { viewModel.saveAiConfig(aiBaseUrl, aiModel, aiApiKey) },
+                        secondaryText = stringResource(R.string.ai_test_connection),
+                        onSecondary = { viewModel.testAiConnection(aiBaseUrl, aiModel, aiApiKey) },
+                        primaryEnabled = aiDirty,
+                    )
                 }
             }
             item {

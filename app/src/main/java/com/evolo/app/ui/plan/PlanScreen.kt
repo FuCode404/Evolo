@@ -83,6 +83,7 @@ import com.evolo.app.ui.components.EvoloAddButton
 import com.evolo.app.ui.components.EvoloDropdownMenu
 import com.evolo.app.ui.components.EvoloDropdownMenuItem
 import com.evolo.app.ui.components.EvoloPrimaryButton
+import com.evolo.app.ui.components.EvoloButtonPair
 import com.evolo.app.ui.components.EvoloSecondaryButton
 import com.evolo.app.ui.components.EvoloSegmented
 import com.evolo.app.ui.components.EvoloSectionTitle
@@ -344,19 +345,18 @@ private fun TaskEditorSheet(
             }
             EvoloTimeField(reminder, { reminder = it; hasEdited = true }, stringResource(R.string.task_reminder), enabled = !saving,
                 error = errors.reminder?.takeIf { visibleErrors }?.let { stringResource(it) })
-                    Row(horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
-                        EvoloPrimaryButton(
-                            stringResource(R.string.save),
-                            onClick = {
-                                if (errors.isValid && !saving) {
-                                    onSave(title, note, schedule, weekdays, minutes.toIntOrNull(), points.toInt(), reminder)
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            enabled = errors.isValid && !saving,
-                        )
-                        EvoloTextButton(stringResource(R.string.cancel), onDismiss, enabled = !saving)
+            EvoloButtonPair(
+                primaryText = stringResource(R.string.save),
+                onPrimary = {
+                    if (errors.isValid && !saving) {
+                        onSave(title, note, schedule, weekdays, minutes.toIntOrNull(), points.toInt(), reminder)
                     }
+                },
+                secondaryText = stringResource(R.string.cancel),
+                onSecondary = onDismiss,
+                primaryEnabled = errors.isValid && !saving,
+                secondaryEnabled = !saving,
+            )
         }
     }
 }

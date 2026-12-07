@@ -95,6 +95,22 @@ fun EvoloSecondaryButton(
 }
 
 @Composable
+fun EvoloButtonPair(
+    primaryText: String,
+    onPrimary: () -> Unit,
+    secondaryText: String,
+    onSecondary: () -> Unit,
+    modifier: Modifier = Modifier,
+    primaryEnabled: Boolean = true,
+    secondaryEnabled: Boolean = true,
+) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EvoloSpacing.sm)) {
+        EvoloPrimaryButton(primaryText, onPrimary, Modifier.weight(1f), enabled = primaryEnabled)
+        EvoloTextButton(secondaryText, onSecondary, Modifier.weight(1f), enabled = secondaryEnabled)
+    }
+}
+
+@Composable
 private fun EvoloButtonSurface(
     text: String,
     onClick: () -> Unit,

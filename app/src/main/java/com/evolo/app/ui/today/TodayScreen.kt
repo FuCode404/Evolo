@@ -77,6 +77,7 @@ import com.evolo.app.ui.theme.LocalMotionEnabled
 import com.evolo.app.ui.theme.Motion
 import com.evolo.app.ui.components.EvoloCard
 import com.evolo.app.ui.components.EvoloPrimaryButton
+import com.evolo.app.ui.components.EvoloButtonPair
 import com.evolo.app.ui.components.EvoloDropdownMenu
 import com.evolo.app.ui.components.EvoloDropdownMenuItem
 import com.evolo.app.ui.components.EvoloTextButton
@@ -337,13 +338,15 @@ private fun CheckInDetailsDialog(
             }
         },
         confirmButton = {
-            val saveInteraction = rememberPressScaleInteractionSource()
-            EvoloPrimaryButton(stringResource(R.string.save), { onSave(minutes.toIntOrNull(), note) }, modifier = Modifier.pressScale(saveInteraction))
+            EvoloButtonPair(
+                primaryText = stringResource(R.string.save),
+                onPrimary = { onSave(minutes.toIntOrNull(), note) },
+                secondaryText = stringResource(R.string.cancel),
+                onSecondary = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
         },
-        dismissButton = {
-            val cancelInteraction = rememberPressScaleInteractionSource()
-            EvoloTextButton(stringResource(R.string.cancel), onDismiss, modifier = Modifier.pressScale(cancelInteraction))
-        },
+        dismissButton = {},
         containerColor = EvoloTheme.colors.surface,
         titleContentColor = EvoloTheme.colors.ink,
         textContentColor = EvoloTheme.colors.inkSecondary,

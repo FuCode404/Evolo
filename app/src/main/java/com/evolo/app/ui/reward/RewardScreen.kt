@@ -51,6 +51,7 @@ import com.evolo.app.ui.components.EvoloCard
 import com.evolo.app.ui.components.EvoloDropdownMenu
 import com.evolo.app.ui.components.EvoloDropdownMenuItem
 import com.evolo.app.ui.components.EvoloPrimaryButton
+import com.evolo.app.ui.components.EvoloButtonPair
 import com.evolo.app.ui.components.EvoloSecondaryButton
 import com.evolo.app.ui.components.EvoloSectionTitle
 import com.evolo.app.ui.components.EvoloTextButton
@@ -247,8 +248,14 @@ private fun RewardEditorSheet(reward: RewardEntity?, saving: Boolean, onDismiss:
             EvoloTextField(cost, { cost = it.filter(Char::isDigit).take(7) }, stringResource(R.string.reward_cost), enabled = !saving,
                 suffix = stringResource(R.string.points_unit), supportingText = errors.cost?.let { stringResource(it) }, isError = errors.cost != null)
             EvoloTextField(note, { note = it }, stringResource(R.string.task_note), enabled = !saving, singleLine = false, minLines = 2)
-            EvoloPrimaryButton(stringResource(R.string.save), { onSave(name, cost.toIntOrNull(), note) }, enabled = errors.isValid && !saving)
-            EvoloTextButton(stringResource(R.string.cancel), onDismiss, enabled = !saving, modifier = Modifier.align(Alignment.CenterHorizontally))
+            EvoloButtonPair(
+                primaryText = stringResource(R.string.save),
+                onPrimary = { onSave(name, cost.toIntOrNull(), note) },
+                secondaryText = stringResource(R.string.cancel),
+                onSecondary = onDismiss,
+                primaryEnabled = errors.isValid && !saving,
+                secondaryEnabled = !saving,
+            )
         }
     }
 }
