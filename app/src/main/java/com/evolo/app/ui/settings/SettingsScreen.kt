@@ -127,17 +127,19 @@ fun SettingsScreen(
         }
     }
 
-    val reminderTimes = listOf(reminder1, reminder2)
-    val normalizedReminderDraft = SettingsInputRules.normalizeReminderTimes(reminderTimes) ?: reminderTimes
-    val ruleDirty = settingsLoaded && (
-        dayStartHour.toIntOrNull() != settings.dayStartHour ||
-            leaveQuota.toIntOrNull() != settings.monthlyLeaveQuota ||
-            dailyBonus.toIntOrNull() != settings.dailyBonusPoints ||
-            normalizedReminderDraft != settings.reminderTimes
-        )
     val aiDirty = settingsLoaded && (
         aiBaseUrl != settings.aiBaseUrl || aiModel != settings.aiModel || aiApiKey.isNotBlank()
         )
+    val queueRuleSave = {
+        if (draftsInitialized) {
+            viewModel.save(
+                dayStartHour.toIntOrNull() ?: -1,
+                leaveQuota.toIntOrNull() ?: -1,
+                dailyBonus.toIntOrNull() ?: -1,
+                listOf(reminder1, reminder2),
+            )
+        }
+    }
     val statusSummary = when {
         reminderStatus == null -> stringResource(R.string.reminder_status_checking)
         reminderStatus.allReady -> stringResource(R.string.reminder_status_ready)
@@ -203,38 +205,41 @@ fun SettingsScreen(
             item {
                 SettingsGroup(stringResource(R.string.rules_title)) {
                     EvoloTextField(
-                        dayStartHour, { dayStartHour = it.filter(Char::isDigit).take(2) },
+                        dayStartHour, {
+                            dayStartHour = it.filter(Char::isDigit).take(2)
+                            queueRuleSave()
+                        },
                         stringResource(R.string.day_start_hour), suffix = stringResource(R.string.hours_suffix),
                     )
                     feedback.fieldErrors[SettingsRuleField.DAY_START]?.let { InlineError(it) }
                     EvoloTextField(
-                        leaveQuota, { leaveQuota = it.filter(Char::isDigit).take(2) },
+                        leaveQuota, {
+                            leaveQuota = it.filter(Char::isDigit).take(2)
+                            queueRuleSave()
+                        },
                         stringResource(R.string.monthly_leave_quota), suffix = stringResource(R.string.count_suffix),
                     )
                     feedback.fieldErrors[SettingsRuleField.LEAVE_QUOTA]?.let { InlineError(it) }
                     EvoloTextField(
-                        dailyBonus, { dailyBonus = it.filter(Char::isDigit).take(4) },
+                        dailyBonus, {
+                            dailyBonus = it.filter(Char::isDigit).take(4)
+                            queueRuleSave()
+                        },
                         stringResource(R.string.daily_bonus_points), suffix = stringResource(R.string.points_unit),
                     )
                     feedback.fieldErrors[SettingsRuleField.DAILY_BONUS]?.let { InlineError(it) }
-                    EvoloPrimaryButton(
-                        stringResource(R.string.save),
-                        onClick = {
-                            viewModel.save(
-                                dayStartHour.toIntOrNull() ?: -1,
-                                leaveQuota.toIntOrNull() ?: -1,
-                                dailyBonus.toIntOrNull() ?: -1,
-                                reminderTimes,
-                            )
-                        },
-                        enabled = ruleDirty,
-                    )
                 }
             }
             item {
                 SettingsGroup(stringResource(R.string.reminder_background_title)) {
-                    EvoloTimeField(reminder1, { reminder1 = it }, stringResource(R.string.reminder_times))
-                    EvoloTimeField(reminder2, { reminder2 = it }, stringResource(R.string.reminder_second_time))
+                    EvoloTimeField(reminder1, {
+                        reminder1 = it
+                        queueRuleSave()
+                    }, stringResource(R.string.reminder_times))
+                    EvoloTimeField(reminder2, {
+                        reminder2 = it
+                        queueRuleSave()
+                    }, stringResource(R.string.reminder_second_time))
                     feedback.fieldErrors[SettingsRuleField.REMINDERS]?.let { InlineError(it) }
                     EvoloActionRow(stringResource(R.string.reminder_guide_entry), statusSummary, onOpenBatteryGuide)
                 }

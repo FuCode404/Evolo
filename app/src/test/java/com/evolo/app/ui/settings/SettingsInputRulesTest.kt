@@ -1,5 +1,6 @@
 package com.evolo.app.ui.settings
 
+import com.evolo.app.data.settings.UserSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -54,6 +55,52 @@ class SettingsInputRulesTest {
         assertEquals(
             setOf(SettingsRuleField.DAY_START),
             SettingsInputRules.invalidRuleFields(24, 2, 5, listOf("9:30", "")),
+        )
+    }
+
+    @Test
+    fun `autosave selects only changed valid fields`() {
+        val current = UserSettings(
+            dayStartHour = 4,
+            monthlyLeaveQuota = 2,
+            dailyBonusPoints = 5,
+            reminderTimes = listOf("09:30"),
+        )
+
+        assertEquals(
+            setOf(SettingsRuleField.LEAVE_QUOTA),
+            SettingsInputRules.changedValidRuleFields(24, 3, 5, listOf("9:30"), current),
+        )
+    }
+
+    @Test
+    fun `autosave normalizes changed reminder values before comparing`() {
+        val current = UserSettings(reminderTimes = listOf("09:30"))
+
+        assertEquals(
+            setOf(SettingsRuleField.REMINDERS),
+            SettingsInputRules.changedValidRuleFields(4, 2, 5, listOf("9:30", "21:00"), current),
+        )
+        assertTrue(
+            SettingsInputRules.changedValidRuleFields(4, 2, 5, listOf("9:30"), current).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `empty draft does not overwrite saved rule or block other fields`() {
+        assertEquals(
+            setOf(SettingsRuleField.LEAVE_QUOTA, SettingsRuleField.DAILY_BONUS),
+            SettingsInputRules.changedValidRuleFields(-1, 0, 1000, listOf("invalid"), UserSettings()),
+        )
+    }
+
+    @Test
+    fun `clearing reminders queues a schedule update`() {
+        assertEquals(
+            setOf(SettingsRuleField.REMINDERS),
+            SettingsInputRules.changedValidRuleFields(
+                4, 2, 5, listOf("", ""), UserSettings(reminderTimes = listOf("21:30")),
+            ),
         )
     }
 }

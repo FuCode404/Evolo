@@ -1,5 +1,7 @@
 package com.evolo.app.ui.settings
 
+import com.evolo.app.data.settings.UserSettings
+
 internal object SettingsInputRules {
     fun isValidDayStartHour(value: Int): Boolean = value in 0..23
 
@@ -12,6 +14,31 @@ internal object SettingsInputRules {
         if (!isValidLeaveQuota(leaveQuota)) add(SettingsRuleField.LEAVE_QUOTA)
         if (!isValidDailyBonus(dailyBonus)) add(SettingsRuleField.DAILY_BONUS)
         if (normalizeReminderTimes(reminders) == null) add(SettingsRuleField.REMINDERS)
+    }
+
+    fun changedValidRuleFields(
+        dayStartHour: Int,
+        leaveQuota: Int,
+        dailyBonus: Int,
+        reminders: List<String>,
+        current: UserSettings,
+    ): Set<SettingsRuleField> {
+        val invalidFields = invalidRuleFields(dayStartHour, leaveQuota, dailyBonus, reminders)
+        val normalizedReminders = normalizeReminderTimes(reminders)
+        return buildSet {
+            if (SettingsRuleField.DAY_START !in invalidFields && dayStartHour != current.dayStartHour) {
+                add(SettingsRuleField.DAY_START)
+            }
+            if (SettingsRuleField.LEAVE_QUOTA !in invalidFields && leaveQuota != current.monthlyLeaveQuota) {
+                add(SettingsRuleField.LEAVE_QUOTA)
+            }
+            if (SettingsRuleField.DAILY_BONUS !in invalidFields && dailyBonus != current.dailyBonusPoints) {
+                add(SettingsRuleField.DAILY_BONUS)
+            }
+            if (normalizedReminders != null && normalizedReminders != current.reminderTimes) {
+                add(SettingsRuleField.REMINDERS)
+            }
+        }
     }
 
     fun normalizeReminderTime(value: String): String? {
