@@ -24,6 +24,8 @@ import com.evolo.app.domain.ai.InterviewResponseParser
 import com.evolo.app.domain.ai.ProposedPlan
 import com.evolo.app.domain.ai.ProposedReward
 import com.evolo.app.domain.ai.ProposedTask
+import com.evolo.app.domain.ai.PlanRequestConstraints
+import com.evolo.app.domain.ai.TaskUpdateField
 import com.evolo.app.domain.ai.ValidatedPlan
 import com.evolo.app.domain.ai.ValidatedTaskUpdate
 import com.evolo.app.domain.ai.ValidatedTaskUpdates
@@ -43,6 +45,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
@@ -53,6 +56,12 @@ data class InterviewMessage(
     val text: String,
     val options: List<String> = emptyList(),
 )
+
+@Serializable
+enum class InterviewMode {
+    USER_IDEA,
+    AI_GUIDED,
+}
 
 @Serializable
 data class EditablePlanTask(
@@ -89,6 +98,16 @@ data class EditableTaskUpdate(
     val oldReminderTime: String?,
     val reminderTime: String,
     val selected: Boolean = true,
+    val changes: List<EditableTaskChange> = emptyList(),
+    val updatedTask: TaskEntity? = null,
+    val reminderChanged: Boolean = oldReminderTime != reminderTime,
+)
+
+@Serializable
+data class EditableTaskChange(
+    val field: TaskUpdateField,
+    val oldValue: String,
+    val newValue: String,
 )
 
 @Serializable
@@ -103,7 +122,8 @@ data class InterviewUiState(
     val newConversationConfirmationPending: Boolean = false,
     val questionsAsked: Int = 0,
     val questionNumber: Int = 0,
-    val maxQuestions: Int = 8,
+    val maxQuestions: Int = 0,
+    val interviewMode: InterviewMode? = null,
     val expandedTaskIndices: Set<Int> = emptySet(),
 )
 
@@ -119,7 +139,7 @@ internal fun normalizeChinesePunctuation(value: String): String =
         }
     }
 
-internal fun InterviewUiState.restoreQuestionProgress(questionsAsked: Int, maxQuestions: Int = 8) = copy(
+internal fun InterviewUiState.restoreQuestionProgress(questionsAsked: Int, maxQuestions: Int = 0) = copy(
     questionsAsked = questionsAsked,
     questionNumber = questionsAsked,
     maxQuestions = maxQuestions,
@@ -171,10 +191,12 @@ class InterviewViewModel @Inject constructor(
             conversation.addAll(draft.messages.takeLast(MAX_SAVED_MESSAGES))
             nextMessageId = draft.nextMessageId
             questionsAsked = draft.questionsAsked
+            val restoredMode = draft.state.interviewMode ?: if (draft.state.isModeChoice(context)) null else InterviewMode.AI_GUIDED
             _state.value = draft.state.restoreQuestionProgress(
                 questionsAsked = questionsAsked,
-                maxQuestions = MAX_QUESTIONS,
+                maxQuestions = 0,
             ).copy(
+                interviewMode = restoredMode,
                 isAdopting = false,
                 adopted = false,
             )
@@ -185,11 +207,15 @@ class InterviewViewModel @Inject constructor(
 
         settingsStore.setAiInterviewDraft(null)
         val task = if (taskId != null && taskId != 0L) taskRepository.getById(taskId) else null
-        conversation.clear()
-        conversation += AiChatMessage("user", task?.let { Prompts.lowValleyStart(it.title) } ?: Prompts.START)
-        _state.value = InterviewUiState()
-        startDraftPersistence()
-        requestReply()
+        if (task != null) {
+            conversation.clear()
+            conversation += AiChatMessage("user", Prompts.lowValleyStart(task.title))
+            _state.value = InterviewUiState(interviewMode = InterviewMode.AI_GUIDED)
+            startDraftPersistence()
+            requestReply()
+        } else {
+            showStartChoices()
+        }
     }
 
     private fun startDraftPersistence() {
@@ -218,6 +244,7 @@ class InterviewViewModel @Inject constructor(
     }
 
     private suspend fun completeAdoption() {
+        currentTasks = taskRepository.getActive()
         val text = context.getString(R.string.ai_plan_adopted_continue)
         val acknowledgement = buildJsonObject {
             put("type", "status")
@@ -255,15 +282,31 @@ class InterviewViewModel @Inject constructor(
         replyJob?.cancel()
         viewModelScope.launch {
             clearSavedDraft()
-            conversation.clear()
-            conversation += AiChatMessage("user", Prompts.START)
             nextMessageId = 0
             questionsAsked = 0
             currentTasks = taskRepository.getActive()
-            _state.value = InterviewUiState()
-            startDraftPersistence()
-            requestReply()
+            showStartChoices()
         }
+    }
+
+    private fun showStartChoices() {
+        conversation.clear()
+        conversation += AiChatMessage("user", Prompts.START)
+        val opening = context.getString(R.string.ai_interview_start_prompt)
+        _state.value = InterviewUiState(
+            messages = listOf(
+                InterviewMessage(
+                    id = nextMessageId++,
+                    isUser = false,
+                    text = opening,
+                    options = listOf(
+                        context.getString(R.string.ai_interview_mode_own_idea),
+                        context.getString(R.string.ai_interview_mode_guided),
+                    ),
+                ),
+            ),
+        )
+        startDraftPersistence()
     }
 
     fun requestNewConversation() {
@@ -297,6 +340,31 @@ class InterviewViewModel @Inject constructor(
         val text = answer.trim()
         val current = _state.value
         if (text.isEmpty() || current.isLoading || current.preview != null) return
+        if (current.interviewMode == null && current.messages.size == 1 && !current.messages.single().isUser) {
+            val ideaMode = text == context.getString(R.string.ai_interview_mode_own_idea)
+            val guidedMode = text == context.getString(R.string.ai_interview_mode_guided)
+            val mode = if (guidedMode) InterviewMode.AI_GUIDED else InterviewMode.USER_IDEA
+            if (ideaMode || guidedMode || text !in current.messages.single().options) {
+                val modeInstruction = when (mode) {
+                    InterviewMode.USER_IDEA -> "用户选择直接描述计划想法。严格按用户给出的需求生成计划，不主动追问已明确的信息。"
+                    InterviewMode.AI_GUIDED -> "用户选择由你通过提问梳理需求。每轮只问一个必要问题，不设固定问题数量；足够制定计划时立即输出计划。"
+                }
+                conversation += AiChatMessage("user", modeInstruction)
+                if (text !in current.messages.single().options) {
+                    conversation += AiChatMessage("user", text)
+                }
+                val selected = current.messages.single().copy(options = emptyList())
+                val selectedState = current.copy(
+                    interviewMode = mode,
+                    messages = listOf(selected, InterviewMessage(nextMessageId++, true, text)),
+                    input = "",
+                    errorMessage = null,
+                )
+                _state.value = selectedState
+                if (mode == InterviewMode.AI_GUIDED || text !in current.messages.single().options) requestReply()
+                return
+            }
+        }
         conversation += AiChatMessage("user", text)
         _state.value = current.copy(
             messages = current.messages
@@ -339,7 +407,10 @@ class InterviewViewModel @Inject constructor(
     }
     fun setTaskUpdateSelected(index: Int, selected: Boolean) = updateTaskUpdate(index) { it.copy(selected = selected) }
     fun setTaskUpdateTime(index: Int, value: String) = updateTaskUpdate(index) {
-        it.copy(reminderTime = value.filter { character -> character.isDigit() || character == ':' }.take(5))
+        it.copy(
+            reminderTime = value.filter { character -> character.isDigit() || character == ':' }.take(5),
+            reminderChanged = true,
+        )
     }
 
     fun adopt() {
@@ -348,10 +419,14 @@ class InterviewViewModel @Inject constructor(
         if (preview.updates.isNotEmpty()) {
             val updates = runCatching {
                 val selected = preview.updates.filter(EditableTaskUpdate::selected).map { update ->
-                    val reminder = requireNotNull(SettingsInputRules.normalizeReminderTime(update.reminderTime))
-                    currentTasks.first { it.id == update.taskId }.let { task ->
-                        ValidatedTaskUpdate(task.id, task.title, task.reminderTime, reminder)
-                    }
+                    val task = currentTasks.first { it.id == update.taskId }
+                    val reminder = if (update.reminderChanged) {
+                        update.reminderTime.takeIf(String::isNotBlank)?.let {
+                            requireNotNull(SettingsInputRules.normalizeReminderTime(it))
+                        }
+                    } else task.reminderTime
+                    val updatedTask = (update.updatedTask ?: task).copy(reminderTime = reminder)
+                    ValidatedTaskUpdate(task.id, task.title, task.reminderTime, reminder, task, updatedTask)
                 }
                 require(selected.isNotEmpty())
                 ValidatedTaskUpdates(preview.summary, selected)
@@ -451,17 +526,24 @@ class InterviewViewModel @Inject constructor(
                 val key = secretStore.read() ?: throw AiClientException(AiFailure.CONFIGURATION)
                 currentTasks = taskRepository.getActive()
                 val config = AiConfig(settings.aiBaseUrl, settings.aiModel, key)
+                val requestConstraints = PlanRequestConstraints.fromUserMessages(
+                    conversation.filter { it.role == "user" }.map(AiChatMessage::content),
+                )
                 val raw = aiClient.completeJson(
                     config,
                     listOf(
                         AiChatMessage("system", Prompts.SYSTEM),
+                        AiChatMessage("system", interviewModePrompt()),
                         AiChatMessage("system", currentTasksPrompt()),
                     ) + conversation,
                 ) { response ->
                     val reply = InterviewResponseParser.parse(response, currentTasks)
-                    require(reply !is InterviewReply.Question || questionsAsked < MAX_QUESTIONS)
+                    if (reply is InterviewReply.Plan) requestConstraints.validate(reply.value)
                 }
-                val reply = InterviewResponseParser.parse(raw, currentTasks)
+                val parsedReply = InterviewResponseParser.parse(raw, currentTasks)
+                val reply = if (parsedReply is InterviewReply.Plan) {
+                    parsedReply.copy(value = requestConstraints.apply(parsedReply.value))
+                } else parsedReply
                 conversation += AiChatMessage("assistant", raw)
                 when (reply) {
                     is InterviewReply.Question -> {
@@ -470,7 +552,7 @@ class InterviewViewModel @Inject constructor(
                             isLoading = false,
                             questionsAsked = questionsAsked,
                             questionNumber = questionsAsked,
-                            maxQuestions = MAX_QUESTIONS,
+                            maxQuestions = 0,
                             messages = _state.value.messages + InterviewMessage(
                                 id = nextMessageId++,
                                 isUser = false,
@@ -484,6 +566,17 @@ class InterviewViewModel @Inject constructor(
                     }
                     is InterviewReply.Updates -> {
                         _state.value = _state.value.copy(isLoading = false, preview = reply.value.toPreview())
+                    }
+                    is InterviewReply.Message -> {
+                        _state.value = _state.value.copy(
+                            isLoading = false,
+                            messages = _state.value.messages + InterviewMessage(
+                                id = nextMessageId++,
+                                isUser = false,
+                                text = reply.text,
+                                options = reply.options,
+                            ),
+                        )
                     }
                 }
             } catch (error: CancellationException) {
@@ -525,10 +618,42 @@ class InterviewViewModel @Inject constructor(
                 taskId = update.taskId,
                 title = update.taskTitle,
                 oldReminderTime = update.oldReminderTime,
-                reminderTime = update.newReminderTime,
+                reminderTime = update.newReminderTime.orEmpty(),
+                changes = update.toEditableChanges(),
+                updatedTask = update.updatedTask,
+                reminderChanged = TaskUpdateField.REMINDER in update.changedFields(),
             )
         },
     )
+
+    private fun ValidatedTaskUpdate.changedFields(): Set<TaskUpdateField> = buildSet {
+        if (originalTask.title != updatedTask.title) add(TaskUpdateField.TITLE)
+        if (originalTask.note != updatedTask.note) add(TaskUpdateField.NOTE)
+        if (originalTask.scheduleType != updatedTask.scheduleType || originalTask.weekdayMask != updatedTask.weekdayMask) add(TaskUpdateField.SCHEDULE)
+        if (originalTask.targetMinutes != updatedTask.targetMinutes) add(TaskUpdateField.MINUTES)
+        if (originalTask.points != updatedTask.points) add(TaskUpdateField.POINTS)
+        if (originalTask.reminderTime != updatedTask.reminderTime) add(TaskUpdateField.REMINDER)
+    }
+
+    private fun ValidatedTaskUpdate.toEditableChanges(): List<EditableTaskChange> = changedFields().map { field ->
+        val oldValue = when (field) {
+            TaskUpdateField.TITLE -> originalTask.title
+            TaskUpdateField.NOTE -> originalTask.note.orEmpty()
+            TaskUpdateField.SCHEDULE -> "${originalTask.scheduleType.name}|${originalTask.weekdayMask}"
+            TaskUpdateField.MINUTES -> originalTask.targetMinutes?.toString().orEmpty()
+            TaskUpdateField.POINTS -> originalTask.points.toString()
+            TaskUpdateField.REMINDER -> originalTask.reminderTime.orEmpty()
+        }
+        val newValue = when (field) {
+            TaskUpdateField.TITLE -> updatedTask.title
+            TaskUpdateField.NOTE -> updatedTask.note.orEmpty()
+            TaskUpdateField.SCHEDULE -> "${updatedTask.scheduleType.name}|${updatedTask.weekdayMask}"
+            TaskUpdateField.MINUTES -> updatedTask.targetMinutes?.toString().orEmpty()
+            TaskUpdateField.POINTS -> updatedTask.points.toString()
+            TaskUpdateField.REMINDER -> updatedTask.reminderTime.orEmpty()
+        }
+        EditableTaskChange(field, oldValue, newValue)
+    }
 
     private fun currentTasksPrompt(): String {
         val taskJson = buildJsonArray {
@@ -536,15 +661,24 @@ class InterviewViewModel @Inject constructor(
                 add(buildJsonObject {
                     put("taskId", task.id)
                     put("title", task.title)
+                    task.note?.let { put("note", it) }
                     put("scheduleType", task.scheduleType.name)
-                    put("weekdays", task.weekdayMask)
+                    put("weekdays", buildJsonArray {
+                        (0..6).forEach { day -> if (task.weekdayMask and (1 shl day) != 0) add(JsonPrimitive(day)) }
+                    })
                     task.targetMinutes?.let { put("targetMinutes", it) }
                     put("points", task.points)
                     task.reminderTime?.let { put("reminderTime", it) }
                 })
             }
         }
-        return "当前任务上下文 JSON：$taskJson。用户要求调整已有任务时，直接使用这里的任务名称、taskId 和提醒时间；不要声称看不到，也不要让用户重复提供。只有匹配不到目标任务时才追问。"
+        return "当前任务上下文 JSON：$taskJson。用户要求修改已有任务时，按用户明确提出的字段返回 updates，可修改 title、note、scheduleType、weekdays、targetMinutes、points、reminderTime；未要求改动的字段不要输出。返回 updates 表示修改现有任务，绝对不要用新建任务代替。"
+    }
+
+    private fun interviewModePrompt(): String = when (_state.value.interviewMode) {
+        InterviewMode.USER_IDEA -> "访谈模式：用户直接描述计划想法。把用户明确要求当作硬约束，尽可能直接生成计划；只有缺少必要信息时才追问。"
+        InterviewMode.AI_GUIDED -> "访谈模式：用户希望 AI 通过提问梳理。按需提问，不限制问题总数；不要重复询问用户已经说明的信息。"
+        null -> "访谈模式尚未选择。先询问用户选择哪种方式，不能自行假设。"
     }
 
     private fun aiFailureMessage(error: Throwable): Int = when ((error as? AiClientException)?.failure) {
@@ -558,9 +692,16 @@ class InterviewViewModel @Inject constructor(
     }
 
     companion object {
-        private const val MAX_QUESTIONS = 8
         private const val MAX_SAVED_MESSAGES = 200
         private const val DRAFT_SAVE_DEBOUNCE_MILLIS = 250L
         private const val DRAFT_FORMAT_VERSION = 1
     }
+}
+
+private fun InterviewUiState.isModeChoice(context: Context): Boolean {
+    val opening = messages.singleOrNull() ?: return false
+    return !opening.isUser && opening.options == listOf(
+        context.getString(R.string.ai_interview_mode_own_idea),
+        context.getString(R.string.ai_interview_mode_guided),
+    )
 }

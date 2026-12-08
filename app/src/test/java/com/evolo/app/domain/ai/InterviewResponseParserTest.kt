@@ -18,6 +18,16 @@ class InterviewResponseParserTest {
     }
 
     @Test
+    fun `accepts an in conversation status acknowledgement`() {
+        val reply = InterviewResponseParser.parse(
+            """{"type":"status","text":"已保存，可以继续调整任务。"}""",
+        ) as InterviewReply.Message
+
+        assertEquals("已保存，可以继续调整任务。", reply.text)
+        assertEquals(emptyList<String>(), reply.options)
+    }
+
+    @Test
     fun `parses and validates a plan response`() {
         val reply = InterviewResponseParser.parse(
             """{"type":"plan","summary":"先轻松开始","tasks":[{"title":"散步","note":null,"scheduleType":"WEEKDAYS","weekdays":[0,2],"targetMinutes":12,"points":12,"reminderTime":"19:00"}],"rewards":[{"name":"看一集剧","cost":60}]}""",
@@ -26,6 +36,40 @@ class InterviewResponseParserTest {
         assertEquals(ScheduleType.WEEKDAYS, reply.value.tasks.single().scheduleType)
         assertEquals(setOf(0, 2), reply.value.tasks.single().weekdays)
         assertEquals(60, reply.value.rewards.single().cost)
+    }
+
+    @Test
+    fun `plan may omit rewards and defaults to no rewards`() {
+        val reply = InterviewResponseParser.parse(
+            """{"type":"plan","summary":"每天学习英语一小时","tasks":[{"title":"学习英语","note":null,"scheduleType":"DAILY","weekdays":[],"targetMinutes":60,"points":50,"reminderTime":null}]}""",
+        ) as InterviewReply.Plan
+
+        assertEquals(60, reply.value.tasks.single().targetMinutes)
+        assertEquals(emptyList<ProposedReward>(), reply.value.rewards)
+    }
+
+    @Test
+    fun `parses updates to requested fields on existing task`() {
+        val existingTask = TaskEntity(
+            id = 8,
+            title = "英语听力",
+            note = "旧备注",
+            targetMinutes = 20,
+            points = 10,
+            reminderTime = "21:00",
+            createdAt = 1,
+        )
+        val reply = InterviewResponseParser.parse(
+            """{"type":"updates","summary":"按要求调整英语学习任务","updates":[{"taskId":8,"title":"学习英语","targetMinutes":60,"reminderTime":null}]}""",
+            listOf(existingTask),
+        ) as InterviewReply.Updates
+
+        val update = reply.value.updates.single()
+        assertEquals("学习英语", update.updatedTask.title)
+        assertEquals(60, update.updatedTask.targetMinutes)
+        assertEquals(null, update.updatedTask.reminderTime)
+        assertEquals("旧备注", update.updatedTask.note)
+        assertEquals(10, update.updatedTask.points)
     }
 
     @Test

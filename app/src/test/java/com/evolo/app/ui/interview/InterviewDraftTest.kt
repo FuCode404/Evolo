@@ -22,7 +22,7 @@ class InterviewDraftTest {
 
         val state = restored.state.restoreQuestionProgress(restored.questionsAsked)
         assertEquals(3, state.questionNumber)
-        assertEquals(8, state.maxQuestions)
+        assertEquals(0, state.maxQuestions)
     }
 
     @Test

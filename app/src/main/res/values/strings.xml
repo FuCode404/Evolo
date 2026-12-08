@@ -127,7 +127,9 @@
     <string name="reward_progress_remaining">%1$d / %2$d 积分 · 还差 %3$d</string>
     <string name="today_daily_bonus">全勤奖励 +%1$d</string>
     <string name="streak_days_count">%1$d 天</string>
-    <string name="interview_question_progress">第 %1$d / %2$d 问</string>
+    <string name="ai_interview_start_prompt">你想怎么开始？可以直接告诉我你的计划想法，也可以让我通过提问帮你梳理。</string>
+    <string name="ai_interview_mode_own_idea">我有自己的想法，直接描述</string>
+    <string name="ai_interview_mode_guided">通过提问帮我梳理</string>
     <string name="new_interview_confirm_title">开始新对话？</string>
     <string name="new_interview_confirm_body">重新开始会清空当前对话。</string>
     <string name="preview_task_summary">%1$s · %2$s 分钟 · +%3$s</string>
@@ -243,6 +245,7 @@
     <string name="haptic_feedback">触觉反馈</string>
     <string name="disabled">已关闭</string>
     <string name="ai_existing_task_changes">现有任务调整预览</string>
+    <string name="ai_task_change">%1$s：%2$s → %3$s</string>
     <string name="ai_reminder_change">提醒时间：%1$s → %2$s</string>
     <string name="not_set">未设置</string>
     <string name="ai_apply_task_updates">应用所选调整</string>

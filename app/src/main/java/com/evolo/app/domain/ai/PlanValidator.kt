@@ -26,7 +26,7 @@ object PlanValidator {
             task.copy(
                 title = title,
                 note = task.note?.trim()?.takeIf(String::isNotEmpty),
-                targetMinutes = task.targetMinutes.coerceIn(1, 180),
+                targetMinutes = task.targetMinutes.also { require(it in 1..180) },
                 points = task.points.coerceIn(1, 50),
                 reminderTime = reminder,
             )

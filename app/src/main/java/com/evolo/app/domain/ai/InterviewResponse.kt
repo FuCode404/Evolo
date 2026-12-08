@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 
 sealed interface InterviewReply {
     data class Question(val text: String, val options: List<String>) : InterviewReply
+    data class Message(val text: String, val options: List<String> = emptyList()) : InterviewReply
     data class Plan(val value: ValidatedPlan) : InterviewReply
     data class Updates(val value: ValidatedTaskUpdates) : InterviewReply
 }
@@ -30,12 +31,18 @@ object InterviewResponseParser {
                     require(it.size in 2..4)
                 },
             )
+            "message", "status" -> InterviewReply.Message(
+                text = root.requiredString("text"),
+                options = root.optionalArray("options")?.map { it.requiredString() }.orEmpty().also {
+                    require(it.size <= 4)
+                },
+            )
             "plan" -> InterviewReply.Plan(
                 PlanValidator.validate(
                     ProposedPlan(
                         summary = root.requiredString("summary"),
                         tasks = root.requiredArray("tasks").map { it.toTask() },
-                        rewards = root.requiredArray("rewards").map { it.toReward() },
+                        rewards = root.optionalArray("rewards")?.map { it.toReward() }.orEmpty(),
                     ),
                 ),
             )
@@ -48,7 +55,29 @@ object InterviewResponseParser {
                             val update = element.jsonObject
                             ProposedTaskUpdate(
                                 taskId = update.requiredLong("taskId"),
-                                reminderTime = update.requiredString("reminderTime"),
+                                changedFields = buildSet {
+                                    if ("title" in update) add(TaskUpdateField.TITLE)
+                                    if ("note" in update) add(TaskUpdateField.NOTE)
+                                    if ("scheduleType" in update || "weekdays" in update) add(TaskUpdateField.SCHEDULE)
+                                    if ("targetMinutes" in update) add(TaskUpdateField.MINUTES)
+                                    if ("points" in update) add(TaskUpdateField.POINTS)
+                                    if ("reminderTime" in update) add(TaskUpdateField.REMINDER)
+                                },
+                                title = update["title"]?.requiredString(),
+                                note = if ("note" in update) update.requiredNullableString("note") else null,
+                                scheduleType = update["scheduleType"]?.requiredString()?.let { value ->
+                                    when (value) {
+                                        "DAILY" -> ScheduleType.DAILY
+                                        "WEEKDAYS" -> ScheduleType.WEEKDAYS
+                                        else -> error("Unknown schedule type")
+                                    }
+                                },
+                                weekdays = update["weekdays"]?.let { value ->
+                                    (value as? JsonArray ?: error("Invalid weekdays")).map { it.requiredInteger() }.toSet()
+                                },
+                                targetMinutes = update["targetMinutes"]?.requiredInteger(),
+                                points = update["points"]?.requiredInteger(),
+                                reminderTime = if ("reminderTime" in update) update.requiredNullableString("reminderTime") else null,
                             )
                         },
                         currentTasks = currentTasks,
@@ -61,6 +90,12 @@ object InterviewResponseParser {
 
     private fun JsonObject.requiredArray(name: String): JsonArray =
         (this[name] as? JsonArray) ?: error("Missing or invalid $name")
+
+    private fun JsonObject.optionalArray(name: String): JsonArray? = when (val value = this[name]) {
+        null, JsonNull -> null
+        is JsonArray -> value
+        else -> error("Invalid $name")
+    }
 
     private fun JsonObject.requiredString(name: String): String = this[name].requiredString()
 

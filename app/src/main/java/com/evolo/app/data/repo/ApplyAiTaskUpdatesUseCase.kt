@@ -21,8 +21,8 @@ class ApplyAiTaskUpdatesUseCase @Inject constructor(
             updates.updates.forEach { update ->
                 val task = requireNotNull(taskDao.getById(update.taskId)) { "任务不存在" }
                 require(!task.archived)
-                require(task.title == update.taskTitle)
-                taskDao.update(task.copy(reminderTime = update.newReminderTime))
+                require(task == update.originalTask) { "任务在预览后已变化" }
+                taskDao.update(update.updatedTask)
             }
         }
         reminderScheduler.replaceSchedule(previousReminderTimes)

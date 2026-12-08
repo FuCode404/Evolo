@@ -73,6 +73,7 @@ import com.evolo.app.ui.components.EvoloTextButton
 import com.evolo.app.ui.components.EvoloTextField
 import com.evolo.app.ui.components.EvoloTimeField
 import com.evolo.app.ui.components.validateTaskEditor
+import com.evolo.app.domain.ai.TaskUpdateField
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.imePadding
@@ -95,9 +96,6 @@ fun InterviewScreen(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(EvoloSpacing.xs)) {
                 Text(stringResource(if (state.preview == null) R.string.ai_interview_title else R.string.ai_plan_preview), style = EvoloTheme.typography.title)
-                if (state.preview == null && state.questionNumber > 0) {
-                    Text(stringResource(R.string.interview_question_progress, state.questionNumber, state.maxQuestions), style = EvoloTheme.typography.caption, color = EvoloTheme.colors.inkSecondary)
-                }
             }
             if (state.messages.isNotEmpty() || state.preview != null) {
                 EvoloTextButton(stringResource(R.string.ai_new_conversation), viewModel::requestNewConversation)
@@ -271,17 +269,56 @@ private fun ExistingTaskUpdateCard(update: EditableTaskUpdate, index: Int, viewM
             )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(update.title, style = EvoloTheme.typography.body)
-                Text(
-                    stringResource(R.string.ai_reminder_change, update.oldReminderTime ?: stringResource(R.string.not_set), update.reminderTime),
-                    color = EvoloTheme.colors.inkSecondary,
-                )
-                EvoloTimeField(
-                    update.reminderTime,
-                    { viewModel.setTaskUpdateTime(index, it) },
-                    stringResource(R.string.task_reminder),
-                    error = com.evolo.app.ui.components.reminderError(update.reminderTime)?.let { stringResource(it) },
-                )
+                update.changes.filterNot { it.field == TaskUpdateField.REMINDER }.forEach { change ->
+                    val label = when (change.field) {
+                        TaskUpdateField.TITLE -> stringResource(R.string.task_title)
+                        TaskUpdateField.NOTE -> stringResource(R.string.task_note)
+                        TaskUpdateField.SCHEDULE -> stringResource(R.string.task_schedule)
+                        TaskUpdateField.MINUTES -> stringResource(R.string.task_minutes)
+                        TaskUpdateField.POINTS -> stringResource(R.string.task_points)
+                        TaskUpdateField.REMINDER -> stringResource(R.string.task_reminder)
+                    }
+                    Text(
+                        stringResource(R.string.ai_task_change, label, updateChangeValue(change, change.oldValue), updateChangeValue(change, change.newValue)),
+                        color = EvoloTheme.colors.inkSecondary,
+                    )
+                }
+                if (update.reminderChanged) {
+                    Text(
+                        stringResource(R.string.ai_reminder_change, update.oldReminderTime ?: stringResource(R.string.not_set), update.reminderTime.ifBlank { stringResource(R.string.not_set) }),
+                        color = EvoloTheme.colors.inkSecondary,
+                    )
+                    EvoloTimeField(
+                        update.reminderTime,
+                        { viewModel.setTaskUpdateTime(index, it) },
+                        stringResource(R.string.task_reminder),
+                        error = com.evolo.app.ui.components.reminderError(update.reminderTime)?.let { stringResource(it) },
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun updateChangeValue(change: EditableTaskChange, value: String): String = when (change.field) {
+    TaskUpdateField.TITLE, TaskUpdateField.NOTE -> value.ifBlank { stringResource(R.string.not_set) }
+    TaskUpdateField.MINUTES -> value.toIntOrNull()?.let { stringResource(R.string.task_minutes_value, it) } ?: stringResource(R.string.not_set)
+    TaskUpdateField.POINTS -> value.toIntOrNull()?.let { stringResource(R.string.points_value, it) } ?: stringResource(R.string.not_set)
+    TaskUpdateField.REMINDER -> value.ifBlank { stringResource(R.string.not_set) }
+    TaskUpdateField.SCHEDULE -> {
+        val parts = value.split('|', limit = 2)
+        val scheduleType = parts.firstOrNull()
+        val weekdaysMask = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        if (scheduleType == ScheduleType.DAILY.name) stringResource(R.string.schedule_daily)
+        else {
+            val labels = listOf(
+                R.string.week_mon, R.string.week_tue, R.string.week_wed, R.string.week_thu,
+                R.string.week_fri, R.string.week_sat, R.string.week_sun,
+            )
+            labels.mapIndexedNotNull { day, resource -> if (weekdaysMask and (1 shl day) != 0) stringResource(resource) else null }
+                .joinToString("、")
+                .ifBlank { stringResource(R.string.schedule_weekly) }
         }
     }
 }

@@ -9,11 +9,11 @@ import org.junit.Test
 
 class PlanValidatorTest {
     @Test
-    fun `limits task values and preselects only first four tasks`() {
+    fun `preserves in range task duration and preselects only first four tasks`() {
         val plan = ProposedPlan(
             summary = "  先从小事开始  ",
             tasks = (0..5).map { index ->
-                ProposedTask("  任务 $index ", targetMinutes = 240, points = 60)
+                ProposedTask("  任务 $index ", targetMinutes = 60, points = 60)
             },
             rewards = emptyList(),
         )
@@ -22,7 +22,7 @@ class PlanValidatorTest {
 
         assertEquals("先从小事开始", validated.summary)
         assertEquals("任务 0", validated.tasks.first().title)
-        assertEquals(180, validated.tasks.first().targetMinutes)
+        assertEquals(60, validated.tasks.first().targetMinutes)
         assertEquals(50, validated.tasks.first().points)
         assertTrue(validated.needsFirstWeekLimitNotice)
         assertEquals(setOf(0, 1, 2, 3), validated.initiallySelectedTaskIndices)
@@ -97,6 +97,19 @@ class PlanValidatorTest {
                 ProposedPlan(
                     summary = "计划",
                     tasks = emptyList(),
+                    rewards = emptyList(),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `rejects an out of range duration instead of silently shortening it`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PlanValidator.validate(
+                ProposedPlan(
+                    summary = "计划",
+                    tasks = listOf(ProposedTask("学习英语", targetMinutes = 240, points = 10)),
                     rewards = emptyList(),
                 ),
             )
