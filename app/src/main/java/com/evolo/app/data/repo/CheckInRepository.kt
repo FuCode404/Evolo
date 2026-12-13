@@ -24,7 +24,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 
-class LeaveQuotaExceededException : IllegalStateException("本月请假券已用完")
+class LeaveQuotaExceededException : IllegalStateException("本月休息券已用完")
 
 @Singleton
 class CheckInRepository @Inject constructor(
