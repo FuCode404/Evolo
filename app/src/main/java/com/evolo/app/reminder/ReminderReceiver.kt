@@ -8,6 +8,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -95,7 +97,8 @@ class ReminderReceiver : BroadcastReceiver() {
         val body = if (isTest) context.getString(R.string.test_reminder_notification)
         else context.getString(R.string.app_today_notification, pendingCount)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setLargeIcon(createNotificationAppIcon(context))
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(body)
             .setContentIntent(openToday)
@@ -103,6 +106,15 @@ class ReminderReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification) }
+    }
+
+    private fun createNotificationAppIcon(context: Context): Bitmap {
+        val size = (48 * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val icon = checkNotNull(ContextCompat.getDrawable(context, R.mipmap.ic_launcher))
+            icon.setBounds(0, 0, size, size)
+            icon.draw(Canvas(bitmap))
+        }
     }
 
     companion object {
